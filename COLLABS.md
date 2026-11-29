@@ -4,7 +4,7 @@ A collab is its own repo: same kind of card, its own firmware build, its own pon
 
 ## Steps
 
-1. **Make the repo.** On `PowerPlane/ducky-card`, click "Use this template". Name it `ducky-card-<collab>`.
+1. **Make the repo.** On `PowerPlane/fortune-card`, click "Use this template". Name it `ducky-card-<collab>`.
 
 2. **Record where it started.** Add one line near the top of the new README:
    "Started from ducky-card at `<sha>`." (`git rev-parse HEAD` on ducky-card at the time.)
@@ -41,7 +41,7 @@ A collab is its own repo: same kind of card, its own firmware build, its own pon
 
 7. **Pulling a fix from ducky-card.** See what changed in the shared pieces since you started:
    ```bash
-   git remote add upstream https://github.com/PowerPlane/ducky-card.git
+   git remote add upstream https://github.com/PowerPlane/fortune-card.git
    ```
    ```bash
    git fetch upstream && git diff <start-sha> upstream/main -- firmware/lib pond/src/flasher pond/src/card

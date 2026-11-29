@@ -1,4 +1,4 @@
-# Ducky Card
+# Fortune Card
 
 > An interactive business card that comes to life when you insert a CR2032 coin cell.
 > Inspired by the Target gift cards of the early 2000s.
@@ -7,10 +7,24 @@ The card is a PCB cut to business-card size. The coin cell is the interaction: s
 
 This repo is one card project: the board, its firmware and its pond. Collaborations live in their own repos, started from this one (see [Collabs](#collabs)).
 
+## Fortune Card V0.3 licenses
+
+Fortune Card (also called Ducky Card) is a ByProduct Lab project from Power Plane LLC. The following licenses apply to the original project materials for V0.3.
+
+| Material | License |
+| --- | --- |
+| Board schematics, PCB layouts, and manufacturing files for V0.3 and its NFC variants | [CERN Open Hardware Licence v2 – Permissive (CERN-OHL-P-2.0)](LICENSES/CERN-OHL-P-2.0.txt) |
+| Original card firmware in [`firmware/`](firmware/) | [MIT](LICENSES/MIT.txt) |
+| Original project documentation, including the README, build guides, and illustrations | [Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](LICENSES/CC-BY-SA-4.0.txt) |
+
+The editable KiCad sources and production files for the two NFC variants are on the V0.3 branch for [ST25DV04KC-IE8T3](https://github.com/PowerPlane/fortune-card/tree/v03-nfc-variants/hardware/V0.3_NFC_IE8T3) and [ST25DV04KC-IER6C3](https://github.com/PowerPlane/fortune-card/tree/v03-nfc-variants/hardware/V0.3_NFC_IER6C3).
+
+When reusing the documentation, credit Fortune Card by ByProduct Lab (Power Plane LLC) and retain any individual author credits. Third-party materials and dependencies retain their respective licenses and notices.
+
 ## Layout
 
 ```
-ducky-card/
+fortune-card/
 ├── README.md
 ├── COLLABS.md             how to start a collab repo from this one
 ├── hardware/              one KiCad project per board revision, each with production/
@@ -68,5 +82,5 @@ A collab is a separate repo made from this one with GitHub's "Use this template"
 
 | Repo | Pond |
 |---|---|
-| `PowerPlane/ducky-card` (this one) | Shared pond |
+| `PowerPlane/fortune-card` (this one) | Shared pond |
 | [`Dav1dyang/ducky-card-spencer-collab`](https://github.com/Dav1dyang/ducky-card-spencer-collab) | Personal pond, with Spencer Chang |
