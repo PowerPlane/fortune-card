@@ -17,7 +17,7 @@ Fortune Card (also called Ducky Card) is a ByProduct Lab project from Power Plan
 | Original card firmware in [`firmware/`](firmware/) | [MIT](LICENSES/MIT.txt) |
 | Original project documentation, including the README, build guides, and illustrations | [Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](LICENSES/CC-BY-SA-4.0.txt) |
 
-The editable KiCad sources and production files for the two NFC variants are on the V0.3 branch for [ST25DV04KC-IE8T3](https://github.com/PowerPlane/fortune-card/tree/v03-nfc-variants/hardware/V0.3_NFC_IE8T3) and [ST25DV04KC-IER6C3](https://github.com/PowerPlane/fortune-card/tree/v03-nfc-variants/hardware/V0.3_NFC_IER6C3).
+Both V0.3 NFC variants include editable KiCad sources and production files. The [ST25DV04KC-IE8T3 design](hardware/V0.3_NFC_IE8T3/) uses a TSSOP package. The [ST25DV04K-IER6C3 design](hardware/V0.3_NFC_IER6C3/) uses a DFN package.
 
 When reusing the documentation, credit Fortune Card by ByProduct Lab (Power Plane LLC) and retain any individual author credits. Third-party materials and dependencies retain their respective licenses and notices.
 
@@ -83,4 +83,4 @@ A collab is a separate repo made from this one with GitHub's "Use this template"
 | Repo | Pond |
 |---|---|
 | `PowerPlane/fortune-card` (this one) | Shared pond |
-| [`Dav1dyang/ducky-card-spencer-collab`](https://github.com/Dav1dyang/ducky-card-spencer-collab) | Personal pond, with Spencer Chang |
+| [`Dav1dyang/fortune-card-spencer-collab`](https://github.com/Dav1dyang/fortune-card-spencer-collab) | Personal pond, with Spencer Chang |
