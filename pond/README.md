@@ -23,7 +23,11 @@ pond/
     duck-edit.ts           /e/<key>
   src/db/                  the D1-shaped adapter. The whole port lives here.
   src/worker/              the API, knowing nothing about Vercel
-    index.ts               handle(req, env) — routes and security headers
+    index.ts               handle(req, env) — security headers, the visitor
+                           cookie, then each route group in turn
+    routes/                one file per group: pond, ducks, social, keeper,
+                           admin. context.ts is what they are all handed.
+    scope.ts               which pond a request is about. One answer today.
     session.ts             tap → ticket. The single most important file.
     ducks.ts               public reads. Must never name `contacts`.
     release.ts             the one write that may. Duck + contact, one batch.
@@ -32,7 +36,14 @@ pond/
     shell.ts / pages.ts    the server-rendered HTML
     flash-shell.ts         /flash, the one page that needs no database
     util.ts                text cleaning, ids, constant-time compare
-  src/client/              the pond itself (canvas)
+  src/client/              the pond itself. Four layers; a file may import
+                           its own layer or one below, never one above.
+                           test/layers.test.ts holds that line.
+    core/                  no DOM: types, the API client, codecs, polling
+    engine/                the canvas: world shape, camera, water, ducks
+    ui/                    DOM pieces and every word (strings.ts)
+    flows/                 screens and journeys: pond, release, studio, keeper
+    main.ts / admin.ts     the two entry points, and nothing else
   src/flasher/             /flash — flashes a card over Web Serial. docs/flasher/
   test/                    contact isolation is enforced here, not promised
   tools/                   db-apply, db-verify, db-backup, dev-server, screens, sprites

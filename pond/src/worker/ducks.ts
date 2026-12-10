@@ -23,7 +23,7 @@ import { cleanText, nowSec } from "./util.js";
 export const MAX_STICKERS = 6;
 /** 24×24 @ 4bpp = 288 bytes → exactly 384 base64 characters. */
 export const PAINT_B64_LEN = 384;
-/** Keep in step with TINTS in src/client/sprites.ts. */
+/** Keep in step with TINTS in src/client/engine/sprites.ts. */
 export const TINT_COUNT = 12;
 /** Ranked senders on a duck card — `.p-bumper`, max 5. See UI.md § 7. */
 export const TOP_BUMPERS = 5;

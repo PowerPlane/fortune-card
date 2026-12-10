@@ -1192,7 +1192,7 @@ function undo(){ const h=me.hist.pop(); if(!h)return;
    a thin ring around the outline, plus licks rising off the top — tallest
    over the middle of the body, tapering at the edges — and nothing below
    the waterline, because flames rise. Same generator as the real client
-   (src/client/sprites.ts), so what you review here is what ships. */
+   (src/client/engine/sprites.ts), so what you review here is what ships. */
 const FFIELD=32, FOFF=4, BURNING="#FF8953", FCOL=["#FF4B4B","#FF8953"];
 const flameCache=new Map();
 function flameMask(key){
