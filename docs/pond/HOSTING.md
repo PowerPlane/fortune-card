@@ -169,3 +169,127 @@ failure that would kill every duck at the submit button.
 
 A plain `/` showing a duck count proves the rest: the database is reachable
 and the API is answering.
+
+---
+
+## 7. Local and staging: never test on the real pond
+
+Three places the pond can run, and only one of them holds real ducks.
+
+| Where | Database | Who can reach it | Use it for |
+| --- | --- | --- | --- |
+| **Local** (`npm run dev`) | a SQLite file, `pond/.local/dev.db` | this machine | building and trying things |
+| **Staging** (Vercel Preview) | `pond-staging` on Turso | anyone signed in to the Vercel team | checking a branch on a real phone before it ships |
+| **Production** | `pond` on Turso | everyone | the pond |
+
+### Local
+
+```bash
+cd pond
+npm run dev            # http://localhost:3000, creates .local/dev.db on first run
+npm run dev:seed       # eight ducks to look at, and a private link for one of them
+npm run build:client -- watch     # in a second terminal, to rebuild on save
+```
+
+`tools/dev-server.ts` reads `vercel.json` and calls the same `api/*.ts` entry
+points production does, so routing, rewrites and headers behave the same.
+It **refuses a remote `TURSO_URL`** unless `--remote` is passed, and
+`--remote` should only ever mean staging. `dev:seed` refuses a remote
+database with no override at all.
+
+`/?d=1` to `/?d=4` deals a fortune without a card. Card setup cannot be tried
+locally: verifying a claim needs `CARD_SECRET`, which stays in Vercel.
+
+Cookies are `Secure`. Chrome and Firefox accept those on `http://localhost`;
+Safari does not.
+
+### Staging
+
+Every variable in § 4 is scoped to **Production only**, so a Preview
+deployment (what Vercel builds for a pull request or `vercel deploy` without
+`--prod`) has no database at all and answers 500. That is the safe default:
+a branch cannot write to the real pond. To make previews usable, give them
+their own database. Once:
+
+```bash
+turso db create pond-staging
+cd pond
+TURSO_URL="$(turso db show pond-staging --url)" \
+TURSO_TOKEN="$(turso db tokens create pond-staging)" \
+  npm run db:apply
+```
+
+Then in Vercel → Settings → Environment Variables, add these with the
+**Preview** scope only. Never tick Production for them, and never give
+Preview the production values:
+
+| Name | Value for Preview |
+| --- | --- |
+| `TURSO_URL` | the `pond-staging` URL |
+| `TURSO_TOKEN` | a token for `pond-staging` |
+| `SESSION_SECRET` | 32 new random bytes, not the production one |
+| `ADMIN_PASSWORD` | a different password from production |
+
+Leave `CARD_SECRET` and `CRON_SECRET` unset for Preview. Without the card
+key a preview cannot verify a card claim, so no real card can be set up
+against staging by accident, and crons only run on production anyway.
+
+Staging starts empty. Make ducks in it by opening the preview URL with
+`/?d=1`.
+
+### Screens, before and after
+
+```bash
+npm run screens -- capture before
+# change something, then: npm run build:client
+npm run screens -- capture after
+npm run screens -- compare before after
+```
+
+`tools/screens.mjs` walks the pond on its own seeded database with the clock
+and the dice pinned, and saves one picture per screen. Two captures of the
+same code are identical pixel for pixel, so any difference is the change.
+
+---
+
+## 8. Backup and restore
+
+Turso keeps point-in-time history on its side (one day on the free plan;
+check the current number rather than trusting this one). `npm run db:backup`
+is the copy that does not depend on that window.
+
+### Take a backup
+
+```bash
+cd pond
+TURSO_URL="$(turso db show pond --url)" \
+TURSO_TOKEN="$(turso db tokens create pond --read-only --expiration 1d)" \
+  npm run db:backup
+```
+
+It reads everything inside one read transaction, writes
+`pond/backups/pond-<date>-<time>.db`, counts every table on both sides and
+integrity-checks the copy. It sends nothing but `SELECT`, and the read-only
+token means the database enforces that too.
+
+**The file is private.** It holds the contacts table and every edit key.
+`backups/` is gitignored. Do not attach one to an issue or a chat.
+
+Take one before every deploy that touches `src/worker/` or `schema/`.
+
+### Restore
+
+Never restore over the live database. Make a new one and move the pond to it:
+
+```bash
+# from a backup file (limit 2 GB)
+turso db create pond-restored --from-file backups/pond-<date>-<time>.db
+
+# or from Turso's own history, to a moment before the mistake
+turso db create pond-restored --from-db pond --timestamp 2026-12-10T01:00:00Z
+```
+
+Check it (`turso db shell pond-restored "select count(*) from ducks"`), then
+point Production's `TURSO_URL` and `TURSO_TOKEN` at `pond-restored` and
+redeploy. The old database stays where it is until you are sure.
+

@@ -5,9 +5,13 @@
   "description": "The pond \u2014 ducky.davidyang.work, the web half of the BY-002 Insert Coin card",
   "type": "module",
   "scripts": {
+    "dev": "tsx tools/dev-server.ts",
+    "dev:seed": "tsx tools/dev-seed.ts",
+    "screens": "node tools/screens.mjs",
     "deploy": "vercel --prod",
     "db:apply": "tsx tools/db-apply.ts",
     "db:verify": "tsx tools/db-verify.ts",
+    "db:backup": "tsx tools/db-backup.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "cards:check": "tsx tools/check-card.ts",

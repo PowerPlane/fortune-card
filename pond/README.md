@@ -35,7 +35,7 @@ pond/
   src/client/              the pond itself (canvas)
   src/flasher/             /flash — flashes a card over Web Serial. docs/flasher/
   test/                    contact isolation is enforced here, not promised
-  tools/                   db-apply, db-verify, sprites, the prototypes
+  tools/                   db-apply, db-verify, db-backup, dev-server, screens, sprites
   public/                  served verbatim by the CDN. NOT generated, not ignored.
 ```
 
@@ -43,14 +43,14 @@ pond/
 
 ```bash
 npm install
-export TURSO_URL=file:local.db    # a real Turso URL works the same way
-export SESSION_SECRET=dev-secret
-export ADMIN_PASSWORD=dev-admin
-npm run db:apply                  # apply the schema
-npm run dev                       # vercel dev
+npm run dev          # http://localhost:3000 on a local SQLite file
+npm run dev:seed     # a few ducks to look at
 ```
 
-Then open `http://localhost:3000/?d=1&c=TESTCARD`.
+Then open `http://localhost:3000/?d=1`. The dev server reads `vercel.json`
+and calls the real `api/` entry points, and it refuses a remote database
+unless told otherwise. Staging, screenshots and backups are in
+`docs/pond/HOSTING.md` § 7 and § 8.
 
 `npm run db:verify` proves, against whatever `TURSO_URL` points at, that
 deleting a duck really does take its contact with it. Run it once after the

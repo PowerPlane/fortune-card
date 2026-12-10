@@ -120,7 +120,7 @@ drawing becomes an ordered layer list: water, scenery, ripples, ducks, effects.
    capture sets.
 4. `pond/tools/db-backup.ts`, `npm run db:backup`. Read-only copy of whatever
    `TURSO_URL` points at into a timestamped local SQLite file, then a row
-   count check per table. `--no-contacts` leaves the private table empty.
+   count check per table and an integrity check of the copy.
 5. `docs/pond/HOSTING.md`: staging database and Preview environment steps,
    backup and restore steps. Fix the README's "npm run dev" to be true.
 
