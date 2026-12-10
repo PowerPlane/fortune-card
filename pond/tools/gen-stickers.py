@@ -123,7 +123,7 @@ def main() -> None:
 
     dest = pathlib.Path(__file__).resolve().parent.parent / "src" / "client" / "engine" / "stickers.ts"
     dest.write_text("\n".join(out))
-    print(f"wrote {dest.relative_to(dest.parent.parent.parent)} — {len(STICKERS)} stickers")
+    print(f"wrote {dest.relative_to(dest.parent.parent.parent.parent)} — {len(STICKERS)} stickers")
 
 
 if __name__ == "__main__":

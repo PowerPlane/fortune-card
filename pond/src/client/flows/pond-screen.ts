@@ -89,6 +89,7 @@ export async function pondScreen(root: HTMLElement, bootstrap: Bootstrap): Promi
    */
   const flock = whistle({
     root,
+    ducks: () => ducks,
     onCall: (keeper) => {
       view.gather(keeper === null ? null : (d) => d.keeper === keeper);
       /*
@@ -413,7 +414,7 @@ export async function pondScreen(root: HTMLElement, bootstrap: Bootstrap): Promi
       markMine(ducks, mineId);
       view.setDucks(ducks);
       bubbles.sync(ducks);
-      flock.sync(ducks);
+      flock.sync();
       srList.sync(ducks);
     } catch (err) {
       flock.count.textContent =
@@ -432,7 +433,7 @@ export async function pondScreen(root: HTMLElement, bootstrap: Bootstrap): Promi
    * `let` near the bottom of this function, and the first tap of a real
    * card reached `pausePolling` before that line had run.
    */
-  const poller = startPoller(() => void refresh(), 20_000);
+  const poller = startPoller(() => void refresh(), 20_000, document);
   const pausePolling = (): void => poller.pause();
   const resumePolling = (): void => poller.resume();
 

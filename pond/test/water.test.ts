@@ -106,6 +106,26 @@ describe("a frame is painted in layers, bottom first", () => {
     expect(layerNames()).toEqual(["water", "shadows", "ducks", "effects"]);
   });
 
+  it("wires each name to its own painter", () => {
+    // A name is only a label. The water entry has to CALL the water
+    // painter, or the list reads correctly and paints something else.
+    const start = source.indexOf("private readonly layers");
+    const list = source.slice(start, source.indexOf("];", start));
+    const wired = [...list.matchAll(/name: "([a-z]+)", paint: \(p\) => this\.(\w+)\(p\)/g)].map(
+      (m) => [m[1], m[2]],
+    );
+    expect(wired).toEqual([
+      ["water", "paintWater"],
+      ["shadows", "paintShadows"],
+      ["ducks", "paintDucks"],
+      ["effects", "paintEffects"],
+    ]);
+  });
+
+  it("draws by walking that list in order", () => {
+    expect(methodBody("draw")).toMatch(/for \(const layer of this\.layers\) layer\.paint\(paint\);/);
+  });
+
   it("puts the water first, because its blit is the only thing that clears the canvas", () => {
     expect(layerNames()[0]).toBe("water");
   });

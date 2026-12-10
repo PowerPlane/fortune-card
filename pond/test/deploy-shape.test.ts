@@ -24,7 +24,7 @@
 import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 const root = join(__dirname, "..");
 
@@ -230,22 +230,41 @@ describe("no function file shadows an API path", () => {
    * so the rule is checked rather than remembered.
    */
   it("no api/<name>.ts collides with a route the router owns", () => {
-    // The router is `index.ts` plus one file per route group in `routes/`.
+    // The router is `index.ts` plus one file per route group in `routes/`,
+    // however deep a group is ever filed.
     const worker = join(root, "src", "worker");
-    const router = [
-      join(worker, "index.ts"),
-      ...readdirSync(join(worker, "routes"))
-        .filter((f) => f.endsWith(".ts"))
-        .map((f) => join(worker, "routes", f)),
-    ]
-      .map((f) => readFileSync(f, "utf8"))
-      .join("\n");
-    const owned = new Set(
-      [...router.matchAll(/path(?:\s*===|\.startsWith\()\s*"\/api\/([a-z-]+)/g)].map((m) => m[1]!),
-    );
-    // If the routes ever move again and this finds nothing, the loop below
-    // would pass for every file. So the search has to find the known ones.
-    for (const known of ["pond", "duck", "admin", "keeper"]) {
+    const under = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? under(join(dir, e.name)) : e.name.endsWith(".ts") ? [join(dir, e.name)] : [],
+      );
+    const pathsIn = (source: string): string[] =>
+      [...source.matchAll(/path(?:\s*===|\.startsWith\()\s*"\/api\/([a-z-]+)/g)].map((m) => m[1]!);
+
+    const owned = new Set<string>();
+    for (const file of [join(worker, "index.ts"), ...under(join(worker, "routes"))]) {
+      const source = readFileSync(file, "utf8");
+      const found = pathsIn(source);
+      for (const p of found) owned.add(p);
+      /*
+       * A scan that finds nothing passes for every file below, which is how
+       * this check went quiet when the routes first moved. So every route
+       * group has to be seen contributing, not just a few known names: a
+       * group filed where the scan cannot read it fails here.
+       */
+      if (/: Routes = /.test(source)) {
+        expect(found.length, `${relative(root, file)} routes at least one /api path`).toBeGreaterThan(0);
+      }
+    }
+    // And the groups the router names are all files the scan read.
+    const index = readFileSync(join(worker, "index.ts"), "utf8");
+    const named = [...index.matchAll(/from "\.\/routes\/([a-z/-]+)\.js"/g)]
+      .map((m) => m[1]!)
+      .filter((n) => n !== "context");
+    expect(named.length, "index.ts imports its route groups").toBeGreaterThan(0);
+    for (const n of named) {
+      expect(existsSync(join(worker, "routes", `${n}.ts`)), `routes/${n}.ts is where the scan looks`).toBe(true);
+    }
+    for (const known of ["pond", "duck", "bump", "say", "fire", "report", "claim", "keeper", "admin"]) {
       expect(owned.has(known), `the router scan found /api/${known}`).toBe(true);
     }
 

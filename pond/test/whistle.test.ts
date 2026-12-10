@@ -15,10 +15,18 @@ const POND = [duck("1", "Sam"), duck("2", "Ana"), duck("3", "Ana"), duck("4", nu
 let root: HTMLElement;
 let calls: (string | null)[];
 
+/** What the pond screen holds. The whistle reads it; it does not keep a copy. */
+let pond: PondDuck[];
+
 function build() {
-  const w = whistle({ root, onCall: (keeper) => calls.push(keeper) });
+  const w = whistle({ root, ducks: () => pond, onCall: (keeper) => calls.push(keeper) });
   root.append(w.count, w.pill, w.sheet);
   return w;
+}
+/** A refresh that went through: the list changes, then the count is told. */
+function show(w: { sync(): void }, list: PondDuck[]): void {
+  pond = list;
+  w.sync();
 }
 const rows = (w: { sheet: HTMLElement }): HTMLButtonElement[] =>
   [...w.sheet.querySelectorAll<HTMLButtonElement>(".p-grow")];
@@ -26,6 +34,7 @@ const rows = (w: { sheet: HTMLElement }): HTMLButtonElement[] =>
 beforeEach(() => {
   setLang("en");
   calls = [];
+  pond = [];
   root = document.createElement("div");
   document.body.replaceChildren(root);
 });
@@ -33,16 +42,36 @@ beforeEach(() => {
 describe("the count", () => {
   it("says how many ducks there are, in words that fit the number", () => {
     const w = build();
-    w.sync([]);
+    show(w, []);
     expect(w.count.textContent).toBe(t("live.count.none"));
-    w.sync([POND[0]!]);
+    show(w, [POND[0]!]);
     expect(w.count.textContent).toBe(t("live.count.one"));
-    w.sync(POND);
+    show(w, POND);
     expect(w.count.textContent).toBe(t("live.count", { n: "4" }));
   });
 });
 
 describe("the whistle", () => {
+  it("opens on the pond as it is now, not as it was when the count last changed", () => {
+    /*
+     * A refresh can fail halfway: the new list is in hand, and drawing it
+     * throws before the count is told. The count then says "couldn't
+     * refresh" and keeps its old number, but the list behind it has always
+     * shown who is actually there. A whistle with its own copy of the pond
+     * showed last time's keepers instead.
+     */
+    const w = build();
+    show(w, POND);
+    pond = [duck("9", "Zed")];
+    w.count.click();
+    expect(rows(w).map((b) => b.textContent)).toEqual([
+      `${t("live.everyone")}1`,
+      `${t("live.whistling", { keeper: "Zed" })}1`,
+    ]);
+    // Nobody told the count, so it has not moved.
+    expect(w.count.textContent).toBe(t("live.count", { n: "4" }));
+  });
+
   it("starts closed, with no pill", () => {
     const w = build();
     expect(w.sheet.hidden).toBe(true);
@@ -51,7 +80,7 @@ describe("the whistle", () => {
 
   it("lists everyone first, then each keeper by how many ducks answer", () => {
     const w = build();
-    w.sync(POND);
+    show(w, POND);
     w.count.click();
     expect(w.sheet.hidden).toBe(false);
     expect(root.querySelector(".p-scrim")).not.toBeNull();
@@ -65,14 +94,14 @@ describe("the whistle", () => {
 
   it("says so when no card has a name to call", () => {
     const w = build();
-    w.sync([duck("1", null)]);
+    show(w, [duck("1", null)]);
     w.count.click();
     expect(w.sheet.textContent).toContain(t("live.nokeepers"));
   });
 
   it("calls a keeper's ducks: tells the pond, shows whose circle it is, and closes", () => {
     const w = build();
-    w.sync(POND);
+    show(w, POND);
     w.count.click();
     rows(w)[1]!.click();
     expect(calls).toEqual(["Ana"]);
@@ -85,7 +114,7 @@ describe("the whistle", () => {
 
   it("marks the circle you are in when the list is opened again", () => {
     const w = build();
-    w.sync(POND);
+    show(w, POND);
     w.call("Ana");
     w.count.click();
     expect(rows(w).map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true", "false"]);
@@ -93,7 +122,7 @@ describe("the whistle", () => {
 
   it("carries its own way out on the pill", () => {
     const w = build();
-    w.sync(POND);
+    show(w, POND);
     w.call("Ana");
     w.pill.querySelector<HTMLButtonElement>(".p-whistle-x")!.click();
     expect(calls).toEqual(["Ana", null]);
@@ -103,7 +132,7 @@ describe("the whistle", () => {
 
   it("closes on a tap outside, without changing who is called", () => {
     const w = build();
-    w.sync(POND);
+    show(w, POND);
     w.count.click();
     root.querySelector<HTMLElement>(".p-scrim")!.click();
     expect(w.sheet.hidden).toBe(true);

@@ -2321,7 +2321,7 @@ async function resolveClaim(url, confirm = false) {
 }
 
 // src/client/core/poller.ts
-function startPoller(run, everyMs, doc = document) {
+function startPoller(run, everyMs, doc) {
   let paused = false;
   let missed = false;
   const timer = setInterval(() => {
@@ -4682,7 +4682,6 @@ function sayBubbles(screenOf) {
 
 // src/client/ui/whistle.ts
 function whistle(opts) {
-  let ducks = [];
   let calling = null;
   const sheet2 = el("div", "p-sheet");
   sheet2.hidden = true;
@@ -4690,6 +4689,7 @@ function whistle(opts) {
   count.type = "button";
   count.setAttribute("aria-label", t("pond.13"));
   const syncCount = () => {
+    const ducks = opts.ducks();
     if (calling === null) {
       count.textContent = ducks.length === 0 ? t("live.count.none") : ducks.length === 1 ? t("live.count.one") : t("live.count", { n: String(ducks.length) });
       return;
@@ -4717,6 +4717,7 @@ function whistle(opts) {
     sheet2.replaceChildren();
     sheet2.append(el("p", "p-field-label", t("pond.04")));
     const byKeeper = /* @__PURE__ */ new Map();
+    const ducks = opts.ducks();
     for (const d of ducks) {
       if (d.keeper) byKeeper.set(d.keeper, (byKeeper.get(d.keeper) ?? 0) + 1);
     }
@@ -4747,10 +4748,7 @@ function whistle(opts) {
     count,
     pill,
     sheet: sheet2,
-    sync(list) {
-      ducks = list;
-      syncCount();
-    },
+    sync: syncCount,
     call
   };
 }
@@ -6427,6 +6425,7 @@ async function pondScreen(root, bootstrap) {
   stage.append(canvas);
   const flock = whistle({
     root,
+    ducks: () => ducks,
     onCall: (keeper) => {
       view2.gather(keeper === null ? null : (d) => d.keeper === keeper);
       if (keeper === null) view2.home();
@@ -6528,14 +6527,14 @@ async function pondScreen(root, bootstrap) {
       markMine(ducks, mineId);
       view2.setDucks(ducks);
       bubbles.sync(ducks);
-      flock.sync(ducks);
+      flock.sync();
       srList.sync(ducks);
     } catch (err) {
       flock.count.textContent = err instanceof ApiError && err.status === 0 ? t("live.offline") : t("live.error");
     }
   };
   await refresh();
-  const poller = startPoller(() => void refresh(), 2e4);
+  const poller = startPoller(() => void refresh(), 2e4, document);
   const pausePolling = () => poller.pause();
   const resumePolling = () => poller.resume();
   {

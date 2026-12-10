@@ -48,16 +48,64 @@ function rank(file: string): number {
   return LAYERS.indexOf(parts[0] as (typeof LAYERS)[number]);
 }
 
+/**
+ * The relative paths a source file imports.
+ *
+ * Either kind of quote, because the rule is about what is imported and not
+ * about how it is typed. Comments come out first, so an import that was
+ * commented away is not counted as one that is still there.
+ */
+function importsIn(source: string): string[] {
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/^\s*\/\/.*$/gm, " ");
+  return [...code.matchAll(/(?:from|import)\s*\(?\s*(["'])(\.{1,2}\/[^"']+)\1/g)].map(
+    (m) => m[2]!,
+  );
+}
+
 function imports(file: string): string[] {
-  const source = readFileSync(file, "utf8");
-  const found: string[] = [];
-  for (const m of source.matchAll(/(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+)"/g)) {
-    found.push(resolve(dirname(file), m[1]!.replace(/\.js$/, ".ts")));
-  }
-  return found;
+  return importsIn(readFileSync(file, "utf8")).map((path) =>
+    resolve(dirname(file), path.replace(/\.js$/, ".ts")),
+  );
 }
 
 const files = walk(CLIENT);
+
+describe("core has no DOM in it", () => {
+  /*
+   * "No DOM" is what lets core be reasoned about and tested without a
+   * page. Storage and fetch are fine: they are the browser, not the
+   * document. What core may not do is reach for the page itself, and a
+   * default argument of `document` is reaching, however quietly.
+   */
+  it("never names the document or the window", () => {
+    for (const file of files.filter((f) => rank(f) === LAYERS.indexOf("core"))) {
+      const code = readFileSync(file, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, " ")
+        .replace(/\/\/.*$/gm, " ");
+      expect(code, `${relative(CLIENT, file)} reaches for the page`).not.toMatch(
+        /\b(?:document|window)\b/,
+      );
+    }
+  });
+});
+
+describe("the import reader behind the layer rule", () => {
+  it("sees an import in either kind of quote, static or dynamic", () => {
+    expect(importsIn(`import { t } from "../ui/strings.js";`)).toEqual(["../ui/strings.js"]);
+    expect(importsIn(`import { t } from '../ui/strings.js';`)).toEqual(["../ui/strings.js"]);
+    expect(importsIn(`const m = await import('./studio.js');`)).toEqual(["./studio.js"]);
+    expect(importsIn(`export { a } from "./a.js";`)).toEqual(["./a.js"]);
+  });
+
+  it("does not count an import that has been commented out", () => {
+    expect(importsIn(`// import { t } from "../ui/strings.js";`)).toEqual([]);
+    expect(importsIn(`/* import { t } from "../ui/strings.js"; */`)).toEqual([]);
+  });
+
+  it("ignores packages and anything that is not a relative path", () => {
+    expect(importsIn(`import { x } from "vitest";`)).toEqual([]);
+  });
+});
 
 describe("the client is sorted into layers", () => {
   it("has every layer, and each holds something", () => {

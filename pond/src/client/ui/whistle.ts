@@ -18,8 +18,8 @@ export interface Whistle {
   pill: HTMLElement;
   /** The list of who can be called. Hidden until the count is pressed. */
   sheet: HTMLElement;
-  /** Tell it what is in the pond now. */
-  sync(ducks: PondDuck[]): void;
+  /** The pond changed: say the new number. */
+  sync(): void;
   /** Call one keeper's ducks, or everyone with null. */
   call(keeper: string | null): void;
 }
@@ -28,12 +28,20 @@ export function whistle(opts: {
   /** Where the scrim behind the open list goes. */
   root: HTMLElement;
   /**
+   * What is in the pond, asked for each time it is needed.
+   *
+   * Asked for, not handed over. The list opens on the pond as it is at
+   * that moment, including after a refresh that fetched new ducks and then
+   * failed before anything was told. A copy kept here went stale exactly
+   * then.
+   */
+  ducks(): readonly PondDuck[];
+  /**
    * The pond's part: gather these ducks, or let everyone go with null. This
    * file knows who is being called and says so; it does not move anything.
    */
   onCall(keeper: string | null): void;
 }): Whistle {
-  let ducks: PondDuck[] = [];
   let calling: string | null = null;
   const sheet = el("div", "p-sheet");
   sheet.hidden = true;
@@ -43,6 +51,7 @@ export function whistle(opts: {
   count.setAttribute("aria-label", t("pond.13"));
 
   const syncCount = () => {
+    const ducks = opts.ducks();
     if (calling === null) {
       count.textContent =
         ducks.length === 0 ? t("live.count.none")
@@ -99,6 +108,7 @@ export function whistle(opts: {
     sheet.append(el("p", "p-field-label", t("pond.04")));
 
     const byKeeper = new Map<string, number>();
+    const ducks = opts.ducks();
     for (const d of ducks) {
       if (d.keeper) byKeeper.set(d.keeper, (byKeeper.get(d.keeper) ?? 0) + 1);
     }
@@ -142,10 +152,7 @@ export function whistle(opts: {
     count,
     pill,
     sheet,
-    sync(list: PondDuck[]): void {
-      ducks = list;
-      syncCount();
-    },
+    sync: syncCount,
     call,
   };
 }
