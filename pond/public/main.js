@@ -251,6 +251,62 @@ function forgetEditKey(key) {
   }
 }
 
+// src/client/core/my-duck.ts
+function saysNoSuchDuck(err) {
+  return err instanceof ApiError && err.status === 404 && err.message === "not found";
+}
+async function checkKey(key) {
+  try {
+    const res = await api.mine(key);
+    const id = typeof res.duck?.id === "string" ? res.duck.id : null;
+    return id ? { state: "ok", id } : { state: "unknown" };
+  } catch (err) {
+    return saysNoSuchDuck(err) ? { state: "gone" } : { state: "unknown" };
+  }
+}
+async function adoptLinkKey(linkKey) {
+  const checked = await checkKey(linkKey);
+  if (checked.state === "ok") {
+    rememberEditKey(linkKey);
+    return { key: linkKey, id: checked.id, dead: false, unchecked: false };
+  }
+  if (checked.state === "gone") {
+    forgetEditKey(linkKey);
+    return { key: recallEditKey(), id: null, dead: true, unchecked: false };
+  }
+  if (recallEditKey() === null) rememberEditKey(linkKey);
+  return { key: recallEditKey(), id: null, dead: false, unchecked: true };
+}
+async function resolveSavedKey() {
+  const key = recallEditKey();
+  if (!key) return { key: null, id: null };
+  const checked = await checkKey(key);
+  if (checked.state === "ok") return { key, id: checked.id };
+  if (checked.state === "gone") {
+    forgetEditKey(key);
+    return { key: null, id: null };
+  }
+  return { key, id: null };
+}
+function markMine(ducks, mineId) {
+  for (const d of ducks) d.mine = mineId !== null && d.id === mineId;
+}
+function within(answer, ms) {
+  return new Promise((done) => {
+    const timer = setTimeout(() => done(null), ms);
+    answer.then(
+      (value) => {
+        clearTimeout(timer);
+        done(value);
+      },
+      () => {
+        clearTimeout(timer);
+        done(null);
+      }
+    );
+  });
+}
+
 // src/client/ui/dom.ts
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -330,23 +386,23 @@ function ditherEdge() {
   return edge;
 }
 function sheet(centred = false) {
-  const root2 = el("div", `p-screen${centred ? " p-centre" : ""}`);
+  const root = el("div", `p-screen${centred ? " p-centre" : ""}`);
   const edge = ditherEdge();
   const body = el("div", `p-sheet-body${centred ? " p-centre" : ""}`);
-  root2.append(edge, body);
-  return { root: root2, body };
+  root.append(edge, body);
+  return { root, body };
 }
 function floater() {
-  const root2 = el("div", "p-float");
+  const root = el("div", "p-float");
   const body = el("div", "p-float-body");
-  root2.append(body);
-  return { root: root2, body };
+  root.append(body);
+  return { root, body };
 }
 function view() {
-  const root2 = el("div", "p-view");
+  const root = el("div", "p-view");
   const body = el("div", "p-view-pad");
-  root2.append(body);
-  return { root: root2, body };
+  root.append(body);
+  return { root, body };
 }
 function spacer() {
   return el("div", "p-spacer");
@@ -360,19 +416,19 @@ function nav(back, title, forward) {
   if (forward) strip.append(button("p-nav-btn", forward.label, forward.onClick));
   return strip;
 }
-function screen(root2, render) {
+function screen(root, render) {
   try {
     render();
   } catch (err) {
     console.error("[pond] screen failed", err);
-    root2.replaceChildren();
+    root.replaceChildren();
     const s = sheet(true);
     s.body.append(
       el("p", "p-title", "Something went wrong"),
       el("p", "p-body", "Nothing you made has been lost. Reload to pick it back up."),
       button("p-btn", "Reload", () => location.reload())
     );
-    root2.append(s.root);
+    root.append(s.root);
   }
 }
 async function copyText(text) {
@@ -383,249 +439,6 @@ async function copyText(text) {
   } catch {
     return false;
   }
-}
-
-// src/client/ui/icons.ts
-var ICONS = {
-  chat: [
-    "...........................",
-    "...........................",
-    "...kkkkkkkkkkkkkkkkkkkkk...",
-    "...kkkkkkkkkkkkkkkkkkkkk...",
-    "...kkkkkkkkkkkkkkkkkkkkk...",
-    "kkk.....................kkk",
-    "kkk.....................kkk",
-    "kkk.....................kkk",
-    "kkk.....................kkk",
-    "kkk.....................kkk",
-    "kkk.....................kkk",
-    "kkk.....................kkk",
-    "kkk.....................kkk",
-    "kkk.....................kkk",
-    "kkk.....................kkk",
-    "kkk.....................kkk",
-    "kkk.....................kkk",
-    "...kkkkkkkkkkkkkkkkkk...kkk",
-    "...kkkkkkkkkkkkkkkkkk...kkk",
-    "...kkkkkkkkkkkkkkkkkk...kkk",
-    ".....................kkkkkk",
-    ".....................kkkkkk",
-    ".....................kkkkkk",
-    "........................kkk",
-    "........................kkk",
-    "........................kkk",
-    "..........................."
-  ],
-  gear: [
-    "............kk............",
-    "............kk............",
-    "..........kk..kk..........",
-    ".....kkk..kk..kk..kkk.....",
-    ".....kkk..kk..kk..kkk.....",
-    "...kk...kk......kk...kk...",
-    "...kk...kk......kk...kk...",
-    "...kk................kk...",
-    ".....kk............kk.....",
-    ".....kk....kkkk....kk.....",
-    "..kkk......kkkk......kkk..",
-    "..kkk....kk....kk....kkk..",
-    "kk.......kk....kk.......kk",
-    "kk.......kk....kk.......kk",
-    "..kkk....kk....kk....kkk..",
-    "..kkk......kkkk......kkk..",
-    ".....kk....kkkk....kk.....",
-    ".....kk............kk.....",
-    "...kk................kk...",
-    "...kk...kk......kk...kk...",
-    "...kk...kk......kk...kk...",
-    ".....kkk..kk..kk..kkk.....",
-    ".....kkk..kk..kk..kkk.....",
-    "..........kk..kk..........",
-    "............kk............",
-    "............kk............"
-  ],
-  home: [
-    "...........................",
-    "...........................",
-    ".............k.............",
-    "............kkk............",
-    "...........kkkkk...........",
-    "..........kkkkkkk..........",
-    ".........kkkkkkkkk.........",
-    "........kkkkkkkkkkk........",
-    ".......kkkkkkkkkkkkk.......",
-    "......kkkkkkkkkkkkkkk......",
-    ".....kkkkkkkkkkkkkkkkk.....",
-    "....kkkkkkkkkkkkkkkkkkk....",
-    "...kkkkkkkkkkkkkkkkkkkkk...",
-    "...........................",
-    "....kkkkkkkkkkkkkkkkkkk....",
-    "....kk...............kk....",
-    "....kk.....kkkkkkk...kk....",
-    "....kk.....kk...kk...kk....",
-    "....kk.....kk...kk...kk....",
-    "....kk.....kk...kk...kk....",
-    "....kk.....kk...kk...kk....",
-    "....kkkkkkkkkkkkkkkkkkk....",
-    "...........................",
-    "...........................",
-    "...........................",
-    "...........................",
-    "..........................."
-  ],
-  /*
-   * ══ IT HAD TO POINT THE OTHER WAY ══
-   * The first drawing put the arrowhead at the TOP, apex up, with the tail
-   * curling away to the right and down. Read at 22px that is "up and
-   * over" — a forward motion — and it was reported as looking like REDO,
-   * by somebody who then described the broken button as the redo button.
-   *
-   * An undo arrow has to point BACK. The head is now a left-pointing
-   * triangle, unmistakable at this size because it is the widest thing in
-   * the glyph, and the shaft runs right, turns down and hooks — the
-   * return-arrow shape, which is the one everybody already knows.
-   */
-  undo: [
-    "...k.....",
-    "..kk.....",
-    ".kkkkkkkk",
-    "..kk....k",
-    "...k....k",
-    "........k",
-    "........k",
-    "......kkk",
-    "........."
-  ],
-  clear: [
-    "..kkkkk..",
-    ".........",
-    "kkkkkkkkk",
-    ".k.....k.",
-    ".k.k.k.k.",
-    ".k.k.k.k.",
-    ".k.k.k.k.",
-    ".kkkkkkk.",
-    "........."
-  ],
-  /*
-   * ══ THE CARD ITSELF ══
-   * Drawn as the object in your hand: a business card in landscape, with
-   * two short rules where a name and a line under it would be. At 22px
-   * the outline is what reads; the two rules are what stop it reading as
-   * a plain rectangle.
-   *
-   * A key was the other candidate and is worse here — the question this
-   * glyph asks is "is this card yours", not "unlock something", and a key
-   * next to a gear at the same size is two pieces of hardware in a row.
-   */
-  card: [
-    "..........................",
-    "..........................",
-    "..........................",
-    "..........................",
-    "..kkkkkkkkkkkkkkkkkkkkkk..",
-    "..kkkkkkkkkkkkkkkkkkkkkk..",
-    "..kkk................kkk..",
-    "..kkk................kkk..",
-    "..kkk................kkk..",
-    "..kkk...kkkkkkkkkk...kkk..",
-    "..kkk...kkkkkkkkkk...kkk..",
-    "..kkk................kkk..",
-    "..kkk................kkk..",
-    "..kkk...kkkkkk.......kkk..",
-    "..kkk...kkkkkk.......kkk..",
-    "..kkk................kkk..",
-    "..kkk................kkk..",
-    "..kkk................kkk..",
-    "..kkkkkkkkkkkkkkkkkkkkkk..",
-    "..kkkkkkkkkkkkkkkkkkkkkk..",
-    "..........................",
-    "..........................",
-    "..........................",
-    "..........................",
-    "..........................",
-    ".........................."
-  ],
-  dice: [
-    "kkkkkkkkk",
-    "k.......k",
-    "k.k...k.k",
-    "k.......k",
-    "k...k...k",
-    "k.......k",
-    "k.k...k.k",
-    "k.......k",
-    "kkkkkkkkk"
-  ]
-};
-function icon(name, css = 24, colour = "currentColor") {
-  const rows = ICONS[name];
-  const n = rows.length;
-  const c = document.createElement("canvas");
-  c.className = "p-icon";
-  c.width = n;
-  c.height = n;
-  c.style.width = `${css}px`;
-  c.style.height = `${css}px`;
-  const ctx = c.getContext("2d");
-  ctx.imageSmoothingEnabled = false;
-  ctx.fillStyle = colour === "currentColor" ? "#0b3d52" : colour;
-  for (let y = 0; y < n; y++) {
-    const row = rows[y];
-    for (let x = 0; x < row.length; x++) {
-      if (row[x] === ".") continue;
-      ctx.fillRect(x, y, 1, 1);
-    }
-  }
-  return c;
-}
-
-// src/client/core/codec.ts
-var GRID = 24;
-var CELLS = GRID * GRID;
-var PACKED_BYTES = CELLS / 2;
-var MAX_PALETTE = 15;
-function encodePaint(cells) {
-  if (cells.length !== CELLS) throw new RangeError(`paint must be ${CELLS} cells`);
-  let any = false;
-  for (let i = 0; i < CELLS; i++) {
-    if (cells[i]) {
-      any = true;
-      break;
-    }
-  }
-  if (!any) return "";
-  const bytes = new Uint8Array(PACKED_BYTES);
-  for (let i = 0; i < PACKED_BYTES; i++) {
-    const hi = (cells[i * 2] ?? 0) & 15;
-    const lo = (cells[i * 2 + 1] ?? 0) & 15;
-    bytes[i] = hi << 4 | lo;
-  }
-  let bin = "";
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin);
-}
-function decodePaint(b64) {
-  const cells = new Uint8Array(CELLS);
-  if (!b64) return cells;
-  let bin;
-  try {
-    bin = atob(b64);
-  } catch {
-    return cells;
-  }
-  if (bin.length !== PACKED_BYTES) return cells;
-  for (let i = 0; i < PACKED_BYTES; i++) {
-    const byte = bin.charCodeAt(i);
-    cells[i * 2] = byte >> 4 & 15;
-    cells[i * 2 + 1] = byte & 15;
-  }
-  return cells;
-}
-function clampPaintValue(v) {
-  if (!Number.isFinite(v)) return 0;
-  const n = Math.trunc(v);
-  return n < 0 ? 0 : n > MAX_PALETTE ? MAX_PALETTE : n;
 }
 
 // src/client/engine/stickers.ts
@@ -886,7 +699,7 @@ var SLOT_LABELS = {
 var MAX_STICKERS = 6;
 
 // src/client/engine/sprites.ts
-var GRID2 = 24;
+var GRID = 24;
 var DUCKS = {
   great: [
     "........................",
@@ -1036,7 +849,7 @@ function flameMask(key) {
   const solid = (x, y) => {
     const sx = x - FLAME_OFFSET;
     const sy = y - FLAME_OFFSET;
-    return sx >= 0 && sy >= 0 && sx < GRID2 && sy < GRID2 && rows[sy][sx] !== ".";
+    return sx >= 0 && sy >= 0 && sx < GRID && sy < GRID && rows[sy][sx] !== ".";
   };
   const mask = new Uint8Array(FLAME_FIELD * FLAME_FIELD);
   for (let y = 0; y < FLAME_FIELD; y++) {
@@ -1131,304 +944,6 @@ function hit(stickers, cx, cy, slack) {
   return -1;
 }
 var STICKER_GRAB_SLACK = 2;
-
-// src/client/engine/viewport.ts
-var REDUCE = "(prefers-reduced-motion: reduce)";
-var reducedMotion = null;
-function prefersReducedMotion() {
-  if (reducedMotion === null) {
-    if (typeof matchMedia !== "function") return false;
-    const query = matchMedia(REDUCE);
-    reducedMotion = query.matches;
-    query.addEventListener("change", (e) => {
-      reducedMotion = e.matches;
-    });
-  }
-  return reducedMotion;
-}
-function watchSize(el3, onChange) {
-  const stops = [];
-  const ro = new ResizeObserver(() => onChange());
-  ro.observe(el3);
-  stops.push(() => ro.disconnect());
-  const vv = window.visualViewport;
-  if (vv) {
-    const on = () => onChange();
-    vv.addEventListener("resize", on);
-    vv.addEventListener("scroll", on);
-    stops.push(() => {
-      vv.removeEventListener("resize", on);
-      vv.removeEventListener("scroll", on);
-    });
-  }
-  let dprQuery = null;
-  const watchDpr = () => {
-    dprQuery?.removeEventListener("change", onDpr);
-    dprQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
-    dprQuery.addEventListener("change", onDpr);
-  };
-  const onDpr = () => {
-    onChange();
-    watchDpr();
-  };
-  watchDpr();
-  stops.push(() => dprQuery?.removeEventListener("change", onDpr));
-  return () => stops.forEach((stop) => stop());
-}
-
-// src/client/engine/render.ts
-var DWELL = [1, 1.45, 0.85, 1.25];
-function tintOf(d) {
-  if (d.burning) return BURNING_TINT;
-  return TINTS[d.tint] ?? TINTS[0];
-}
-function paintCells(d) {
-  if (!d.paint) return null;
-  return typeof d.paint === "string" ? decodePaint(d.paint) : d.paint;
-}
-function drawDuck(ctx, d, px, py, s) {
-  const key = FORTUNES[d.fortune]?.key ?? "little";
-  const rows = DUCKS[key];
-  const body = tintOf(d);
-  const flip = Boolean(d.flip);
-  const at = (x) => flip ? GRID2 - 1 - x : x;
-  if (d.burning) drawFlames(ctx, key, px, py, s, flip, d.frame ?? 0);
-  for (let y = 0; y < GRID2; y++) {
-    const row = rows[y];
-    for (let x = 0; x < GRID2; x++) {
-      const c = row[x];
-      if (c === ".") continue;
-      ctx.fillStyle = c === "A" ? body : c === "O" ? BEAK_COLOUR : EYE_COLOUR;
-      ctx.fillRect(px + at(x) * s, py + y * s, s, s);
-    }
-  }
-  const paint = paintCells(d);
-  if (paint) {
-    for (let i = 0; i < paint.length; i++) {
-      const v = paint[i];
-      if (!v) continue;
-      const colour = PAINT_COLOURS[v - 1];
-      if (!colour) continue;
-      ctx.fillStyle = colour;
-      ctx.fillRect(px + at(i % GRID2) * s, py + Math.floor(i / GRID2) * s, s, s);
-    }
-    for (let y = 0; y < GRID2; y++) {
-      const row = rows[y];
-      for (let x = 0; x < GRID2; x++) {
-        if (row[x] !== "K") continue;
-        ctx.fillStyle = EYE_COLOUR;
-        ctx.fillRect(px + at(x) * s, py + y * s, s, s);
-      }
-    }
-  }
-  for (const st of d.stickers ?? []) drawSticker(ctx, st, px, py, s, flip);
-}
-var TAG = {
-  MIN_CELL: 3,
-  /** In sprite cells, measured from the duck's top-left. */
-  X: 4,
-  Y: -6,
-  W: 16,
-  H: 5,
-  BACK: "#FFCA00",
-  INK: "#4A3A06",
-  TEXT: "YOU"
-};
-function drawTag(ctx, px, py, s) {
-  if (s < TAG.MIN_CELL) return;
-  const top2 = Math.max(0, py + TAG.Y * s);
-  ctx.fillStyle = TAG.BACK;
-  ctx.fillRect(px + TAG.X * s, top2, TAG.W * s, TAG.H * s);
-  ctx.fillStyle = TAG.INK;
-  ctx.font = `bold ${4 * s}px ${MONO}`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(TAG.TEXT, px + (TAG.X + TAG.W / 2) * s, top2 + TAG.H / 2 * s);
-  ctx.textAlign = "start";
-  ctx.textBaseline = "alphabetic";
-}
-var MONO = "'IBM Plex Mono', ui-monospace, monospace";
-function drawSticker(ctx, st, px, py, s, flip = false) {
-  const def = STICKERS[st.id];
-  if (!def) return;
-  for (let y = 0; y < def.rows.length; y++) {
-    const row = def.rows[y];
-    for (let x = 0; x < row.length; x++) {
-      const c = row[x];
-      if (c === ".") continue;
-      const gx = st.x - def.ax + x;
-      const gy = st.y - def.ay + y;
-      if (gx < 0 || gy < 0 || gx >= GRID2 || gy >= GRID2) continue;
-      ctx.fillStyle = STICKER_PALETTE[c] ?? EYE_COLOUR;
-      ctx.fillRect(px + (flip ? GRID2 - 1 - gx : gx) * s, py + gy * s, s, s);
-    }
-  }
-}
-function drawFlames(ctx, key, px, py, s, flip, frame) {
-  const mask = flameMask(key);
-  const reduce = prefersReducedMotion();
-  const f = reduce ? 0 : frame;
-  for (let y = 0; y < FLAME.FIELD; y++) {
-    for (let x = 0; x < FLAME.FIELD; x++) {
-      if (!mask[y * FLAME.FIELD + x]) continue;
-      const seed = (x * 7 + y * 13 + f * 5) % 11;
-      if (!reduce && seed < 3) continue;
-      ctx.fillStyle = seed > 8 ? FLAME_COLOURS[1] : FLAME_COLOURS[0];
-      const ox = flip ? FLAME.FIELD - 1 - x : x;
-      ctx.fillRect(px + (ox - FLAME.OFFSET) * s, py + (y - FLAME.OFFSET) * s, s, s);
-    }
-  }
-}
-var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-var WATER = [
-  [207, 239, 250],
-  [175, 228, 245],
-  [142, 220, 238],
-  [107, 203, 228],
-  [79, 187, 218],
-  [63, 181, 216],
-  [46, 155, 192],
-  [31, 128, 164]
-];
-var packLE = (r, g, b) => (255 << 24 | b << 16 | g << 8 | r) >>> 0;
-var WATER_LE = WATER.map(([r, g, b]) => packLE(r, g, b));
-function createWaterBuffer(cols, rows) {
-  const canvas = document.createElement("canvas");
-  canvas.width = cols;
-  canvas.height = rows;
-  const ctx = canvas.getContext("2d");
-  const image = ctx.createImageData(cols, rows);
-  return { canvas, image, words: new Uint32Array(image.data.buffer), cols, rows };
-}
-function drawWater(buf, frame, deep = true) {
-  const { words, cols, rows } = buf;
-  for (let y = 0; y < rows; y++) {
-    const depth = deep ? 0.7 + y / rows * 4.1 : 1 + y / rows * 2.4;
-    for (let x = 0; x < cols; x++) {
-      let k = Math.floor(depth + (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 0.62);
-      if ((x * 7 + y * 11 + (frame >> 1)) % 149 === 0) k -= 2;
-      else if ((x * 3 + y * 5 - (frame >> 2)) % 71 === 0) k -= 1;
-      words[y * cols + x] = WATER_LE[k < 0 ? 0 : k > 7 ? 7 : k];
-    }
-  }
-  buf.canvas.getContext("2d").putImageData(buf.image, 0, 0);
-}
-function blitWater(ctx, buf, w, h) {
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(buf.canvas, 0, 0, w, h);
-}
-var RIPPLE_MS = 480;
-var easeOut = (p) => 1 - Math.pow(1 - p, 3);
-function drawRipples(buf, ripples, now) {
-  const { words, cols, rows } = buf;
-  for (const r of ripples) {
-    const p = (now - r.t) / RIPPLE_MS;
-    if (p >= 1) continue;
-    const rad = easeOut(p) * r.max;
-    const fade = 1 - p;
-    const x0 = Math.max(1, Math.floor(r.x - rad - 2));
-    const x1 = Math.min(cols - 1, Math.ceil(r.x + rad + 2));
-    const y0 = Math.max(1, Math.floor(r.y - rad - 2));
-    const y1 = Math.min(rows - 1, Math.ceil(r.y + rad + 2));
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) {
-        const d = Math.hypot(x - r.x, y - r.y) - rad;
-        if (d < -1.6 || d > 1.1) continue;
-        const lift = d < -0.4 ? fade > 0.45 ? 2 : 1 : fade > 0.3 ? 1 : 0;
-        if (!lift) continue;
-        const i = y * cols + x;
-        const cur = WATER_LE.indexOf(words[i] >>> 0);
-        words[i] = WATER_LE[Math.max(0, (cur < 0 ? 2 : cur) - lift)];
-      }
-    }
-  }
-  buf.canvas.getContext("2d").putImageData(buf.image, 0, 0);
-}
-
-// src/client/engine/orbit.ts
-var STOPS = 24;
-var STEP_MS = 420;
-var TICKS_PER_STOP = 3;
-var SQUASH = 0.74;
-var RADIUS = 0.38;
-var ORBIT_SIZE = 620;
-var ORBIT_CELL = 6;
-var CENTRE_CELL = 10;
-function orbitAt(i, t2, size, of = 4) {
-  const centre = size / 2;
-  const radius = size * RADIUS;
-  const step = Math.floor(t2 / TICKS_PER_STOP) + i * STOPS / Math.max(1, of);
-  const angle = step % STOPS / STOPS * Math.PI * 2;
-  const x = centre + Math.cos(angle) * radius - GRID * ORBIT_CELL / 2;
-  const y = centre + Math.sin(angle) * radius * SQUASH - GRID * ORBIT_CELL / 2;
-  return {
-    x: Math.round(x / ORBIT_CELL) * ORBIT_CELL,
-    y: Math.round(y / ORBIT_CELL) * ORBIT_CELL,
-    // Going left means facing left. Without this they moonwalk half the way
-    // round, which is the sort of thing you feel before you can name.
-    flip: Math.cos(angle) < 0,
-    // Above the centre line means the name goes above the duck: away from
-    // the middle, where there is nothing to collide with.
-    labelAbove: Math.sin(angle) < 0
-  };
-}
-function drawOrbit(ctx, mine, wavers, t2, size, named = true) {
-  ctx.imageSmoothingEnabled = false;
-  ctx.clearRect(0, 0, size, size);
-  const fontSize = Math.round(size * 0.042);
-  wavers.forEach((w, i) => {
-    const at = orbitAt(i, t2, size, wavers.length);
-    drawDuck(
-      ctx,
-      {
-        fortune: w.fortune,
-        tint: w.tint,
-        paint: w.paint ? decodePaint(w.paint) : null,
-        stickers: w.stickers ?? null,
-        flip: at.flip
-      },
-      at.x,
-      at.y,
-      ORBIT_CELL
-    );
-    if (!named || !w.name) return;
-    ctx.font = `600 ${fontSize}px ${MONO2}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    const width = ctx.measureText(w.name).width;
-    const chipH = fontSize * 1.45;
-    const half2 = width / 2 + fontSize * 0.45;
-    const bx = Math.min(
-      size - half2,
-      Math.max(half2, at.x + GRID * ORBIT_CELL / 2)
-    );
-    const by = at.labelAbove ? at.y - fontSize * 0.35 - chipH : at.y + GRID * ORBIT_CELL + fontSize * 0.35;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(bx - width / 2 - fontSize * 0.45, by, width + fontSize * 0.9, chipH);
-    ctx.fillStyle = "#0b3d52";
-    ctx.fillText(w.name, bx, by + fontSize * 0.22);
-  });
-  const half = GRID * CENTRE_CELL / 2;
-  drawDuck(
-    ctx,
-    {
-      fortune: mine.fortune,
-      tint: mine.tint,
-      paint: mine.paint ? decodePaint(mine.paint) : null,
-      stickers: mine.stickers ?? null
-    },
-    Math.round((size / 2 - half) / CENTRE_CELL) * CENTRE_CELL,
-    Math.round((size / 2 - half) / CENTRE_CELL) * CENTRE_CELL,
-    CENTRE_CELL
-  );
-  ctx.textAlign = "start";
-  ctx.textBaseline = "alphabetic";
-}
-var MONO2 = "'IBM Plex Mono', ui-monospace, monospace";
-
-// src/client/core/slug-limits.ts
-var SLUG_MIN = 3;
-var SLUG_MAX = 32;
 
 // src/client/ui/strings.ts
 var SCOPE_STRINGS = {
@@ -2197,6 +1712,267 @@ function fortuneTitle(fortune) {
   return current === "zh-Hant" ? f.jp : `${f.jp} · ${f.en}`;
 }
 
+// src/client/core/codec.ts
+var GRID2 = 24;
+var CELLS = GRID2 * GRID2;
+var PACKED_BYTES = CELLS / 2;
+var MAX_PALETTE = 15;
+function encodePaint(cells) {
+  if (cells.length !== CELLS) throw new RangeError(`paint must be ${CELLS} cells`);
+  let any = false;
+  for (let i = 0; i < CELLS; i++) {
+    if (cells[i]) {
+      any = true;
+      break;
+    }
+  }
+  if (!any) return "";
+  const bytes = new Uint8Array(PACKED_BYTES);
+  for (let i = 0; i < PACKED_BYTES; i++) {
+    const hi = (cells[i * 2] ?? 0) & 15;
+    const lo = (cells[i * 2 + 1] ?? 0) & 15;
+    bytes[i] = hi << 4 | lo;
+  }
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+function decodePaint(b64) {
+  const cells = new Uint8Array(CELLS);
+  if (!b64) return cells;
+  let bin;
+  try {
+    bin = atob(b64);
+  } catch {
+    return cells;
+  }
+  if (bin.length !== PACKED_BYTES) return cells;
+  for (let i = 0; i < PACKED_BYTES; i++) {
+    const byte = bin.charCodeAt(i);
+    cells[i * 2] = byte >> 4 & 15;
+    cells[i * 2 + 1] = byte & 15;
+  }
+  return cells;
+}
+function clampPaintValue(v) {
+  if (!Number.isFinite(v)) return 0;
+  const n = Math.trunc(v);
+  return n < 0 ? 0 : n > MAX_PALETTE ? MAX_PALETTE : n;
+}
+
+// src/client/engine/viewport.ts
+var REDUCE = "(prefers-reduced-motion: reduce)";
+var reducedMotion = null;
+function prefersReducedMotion() {
+  if (reducedMotion === null) {
+    if (typeof matchMedia !== "function") return false;
+    const query = matchMedia(REDUCE);
+    reducedMotion = query.matches;
+    query.addEventListener("change", (e) => {
+      reducedMotion = e.matches;
+    });
+  }
+  return reducedMotion;
+}
+function watchSize(el2, onChange) {
+  const stops = [];
+  const ro = new ResizeObserver(() => onChange());
+  ro.observe(el2);
+  stops.push(() => ro.disconnect());
+  const vv = window.visualViewport;
+  if (vv) {
+    const on = () => onChange();
+    vv.addEventListener("resize", on);
+    vv.addEventListener("scroll", on);
+    stops.push(() => {
+      vv.removeEventListener("resize", on);
+      vv.removeEventListener("scroll", on);
+    });
+  }
+  let dprQuery = null;
+  const watchDpr = () => {
+    dprQuery?.removeEventListener("change", onDpr);
+    dprQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    dprQuery.addEventListener("change", onDpr);
+  };
+  const onDpr = () => {
+    onChange();
+    watchDpr();
+  };
+  watchDpr();
+  stops.push(() => dprQuery?.removeEventListener("change", onDpr));
+  return () => stops.forEach((stop) => stop());
+}
+
+// src/client/engine/render.ts
+var DWELL = [1, 1.45, 0.85, 1.25];
+function tintOf(d) {
+  if (d.burning) return BURNING_TINT;
+  return TINTS[d.tint] ?? TINTS[0];
+}
+function paintCells(d) {
+  if (!d.paint) return null;
+  return typeof d.paint === "string" ? decodePaint(d.paint) : d.paint;
+}
+function drawDuck(ctx, d, px, py, s) {
+  const key = FORTUNES[d.fortune]?.key ?? "little";
+  const rows = DUCKS[key];
+  const body = tintOf(d);
+  const flip = Boolean(d.flip);
+  const at = (x) => flip ? GRID - 1 - x : x;
+  if (d.burning) drawFlames(ctx, key, px, py, s, flip, d.frame ?? 0);
+  for (let y = 0; y < GRID; y++) {
+    const row = rows[y];
+    for (let x = 0; x < GRID; x++) {
+      const c = row[x];
+      if (c === ".") continue;
+      ctx.fillStyle = c === "A" ? body : c === "O" ? BEAK_COLOUR : EYE_COLOUR;
+      ctx.fillRect(px + at(x) * s, py + y * s, s, s);
+    }
+  }
+  const paint = paintCells(d);
+  if (paint) {
+    for (let i = 0; i < paint.length; i++) {
+      const v = paint[i];
+      if (!v) continue;
+      const colour = PAINT_COLOURS[v - 1];
+      if (!colour) continue;
+      ctx.fillStyle = colour;
+      ctx.fillRect(px + at(i % GRID) * s, py + Math.floor(i / GRID) * s, s, s);
+    }
+    for (let y = 0; y < GRID; y++) {
+      const row = rows[y];
+      for (let x = 0; x < GRID; x++) {
+        if (row[x] !== "K") continue;
+        ctx.fillStyle = EYE_COLOUR;
+        ctx.fillRect(px + at(x) * s, py + y * s, s, s);
+      }
+    }
+  }
+  for (const st of d.stickers ?? []) drawSticker(ctx, st, px, py, s, flip);
+}
+var TAG = {
+  MIN_CELL: 3,
+  /** In sprite cells, measured from the duck's top-left. */
+  X: 4,
+  Y: -6,
+  W: 16,
+  H: 5,
+  BACK: "#FFCA00",
+  INK: "#4A3A06",
+  TEXT: "YOU"
+};
+function drawTag(ctx, px, py, s) {
+  if (s < TAG.MIN_CELL) return;
+  const top2 = Math.max(0, py + TAG.Y * s);
+  ctx.fillStyle = TAG.BACK;
+  ctx.fillRect(px + TAG.X * s, top2, TAG.W * s, TAG.H * s);
+  ctx.fillStyle = TAG.INK;
+  ctx.font = `bold ${4 * s}px ${MONO}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(TAG.TEXT, px + (TAG.X + TAG.W / 2) * s, top2 + TAG.H / 2 * s);
+  ctx.textAlign = "start";
+  ctx.textBaseline = "alphabetic";
+}
+var MONO = "'IBM Plex Mono', ui-monospace, monospace";
+function drawSticker(ctx, st, px, py, s, flip = false) {
+  const def = STICKERS[st.id];
+  if (!def) return;
+  for (let y = 0; y < def.rows.length; y++) {
+    const row = def.rows[y];
+    for (let x = 0; x < row.length; x++) {
+      const c = row[x];
+      if (c === ".") continue;
+      const gx = st.x - def.ax + x;
+      const gy = st.y - def.ay + y;
+      if (gx < 0 || gy < 0 || gx >= GRID || gy >= GRID) continue;
+      ctx.fillStyle = STICKER_PALETTE[c] ?? EYE_COLOUR;
+      ctx.fillRect(px + (flip ? GRID - 1 - gx : gx) * s, py + gy * s, s, s);
+    }
+  }
+}
+function drawFlames(ctx, key, px, py, s, flip, frame) {
+  const mask = flameMask(key);
+  const reduce = prefersReducedMotion();
+  const f = reduce ? 0 : frame;
+  for (let y = 0; y < FLAME.FIELD; y++) {
+    for (let x = 0; x < FLAME.FIELD; x++) {
+      if (!mask[y * FLAME.FIELD + x]) continue;
+      const seed = (x * 7 + y * 13 + f * 5) % 11;
+      if (!reduce && seed < 3) continue;
+      ctx.fillStyle = seed > 8 ? FLAME_COLOURS[1] : FLAME_COLOURS[0];
+      const ox = flip ? FLAME.FIELD - 1 - x : x;
+      ctx.fillRect(px + (ox - FLAME.OFFSET) * s, py + (y - FLAME.OFFSET) * s, s, s);
+    }
+  }
+}
+var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+var WATER = [
+  [207, 239, 250],
+  [175, 228, 245],
+  [142, 220, 238],
+  [107, 203, 228],
+  [79, 187, 218],
+  [63, 181, 216],
+  [46, 155, 192],
+  [31, 128, 164]
+];
+var packLE = (r, g, b) => (255 << 24 | b << 16 | g << 8 | r) >>> 0;
+var WATER_LE = WATER.map(([r, g, b]) => packLE(r, g, b));
+function createWaterBuffer(cols, rows) {
+  const canvas = document.createElement("canvas");
+  canvas.width = cols;
+  canvas.height = rows;
+  const ctx = canvas.getContext("2d");
+  const image = ctx.createImageData(cols, rows);
+  return { canvas, image, words: new Uint32Array(image.data.buffer), cols, rows };
+}
+function drawWater(buf, frame, deep = true) {
+  const { words, cols, rows } = buf;
+  for (let y = 0; y < rows; y++) {
+    const depth = deep ? 0.7 + y / rows * 4.1 : 1 + y / rows * 2.4;
+    for (let x = 0; x < cols; x++) {
+      let k = Math.floor(depth + (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 0.62);
+      if ((x * 7 + y * 11 + (frame >> 1)) % 149 === 0) k -= 2;
+      else if ((x * 3 + y * 5 - (frame >> 2)) % 71 === 0) k -= 1;
+      words[y * cols + x] = WATER_LE[k < 0 ? 0 : k > 7 ? 7 : k];
+    }
+  }
+  buf.canvas.getContext("2d").putImageData(buf.image, 0, 0);
+}
+function blitWater(ctx, buf, w, h) {
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(buf.canvas, 0, 0, w, h);
+}
+var RIPPLE_MS = 480;
+var easeOut = (p) => 1 - Math.pow(1 - p, 3);
+function drawRipples(buf, ripples, now) {
+  const { words, cols, rows } = buf;
+  for (const r of ripples) {
+    const p = (now - r.t) / RIPPLE_MS;
+    if (p >= 1) continue;
+    const rad = easeOut(p) * r.max;
+    const fade = 1 - p;
+    const x0 = Math.max(1, Math.floor(r.x - rad - 2));
+    const x1 = Math.min(cols - 1, Math.ceil(r.x + rad + 2));
+    const y0 = Math.max(1, Math.floor(r.y - rad - 2));
+    const y1 = Math.min(rows - 1, Math.ceil(r.y + rad + 2));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const d = Math.hypot(x - r.x, y - r.y) - rad;
+        if (d < -1.6 || d > 1.1) continue;
+        const lift = d < -0.4 ? fade > 0.45 ? 2 : 1 : fade > 0.3 ? 1 : 0;
+        if (!lift) continue;
+        const i = y * cols + x;
+        const cur = WATER_LE.indexOf(words[i] >>> 0);
+        words[i] = WATER_LE[Math.max(0, (cur < 0 ? 2 : cur) - lift)];
+      }
+    }
+  }
+  buf.canvas.getContext("2d").putImageData(buf.image, 0, 0);
+}
+
 // src/client/flows/keeper.ts
 var LINKED_CELL = 3;
 async function get(editKey) {
@@ -2205,7 +1981,7 @@ async function get(editKey) {
   return res.ok ? await res.json() : null;
 }
 function cardSetup(opts) {
-  const { root: root2 } = opts;
+  const { root } = opts;
   if (opts.offer) {
     render({
       epochId: "",
@@ -2223,8 +1999,8 @@ function cardSetup(opts) {
   });
   function render(state) {
     if (opts.compact) return renderCompact(state);
-    screen(root2, () => {
-      root2.replaceChildren();
+    screen(root, () => {
+      root.replaceChildren();
       const { root: viewRoot, body: wrap2 } = view();
       wrap2.append(nav({ label: t("keeper.18"), onClick: opts.onDone }, t("keeper.02")));
       wrap2.append(el("p", "p-note", t("keeper.03")));
@@ -2250,8 +2026,8 @@ function cardSetup(opts) {
       if (state.duckSlug) {
         const linked = el("div", "p-linked");
         const art = el("canvas", "p-linked-art");
-        art.width = GRID * LINKED_CELL;
-        art.height = GRID * LINKED_CELL;
+        art.width = GRID2 * LINKED_CELL;
+        art.height = GRID2 * LINKED_CELL;
         art.setAttribute("role", "img");
         const who = el("div", "p-linked-who");
         const name2 = el("b", "", "");
@@ -2344,7 +2120,7 @@ function cardSetup(opts) {
         button("p-btn", t("keeper.17"), () => void save({ name, lang: lang2, editKey, adopt }))
       );
       wrap2.append(spacer(), actions, status);
-      root2.append(viewRoot);
+      root.append(viewRoot);
       async function save(body) {
         try {
           const res = await fetch("/api/keeper", {
@@ -2366,8 +2142,8 @@ function cardSetup(opts) {
     });
   }
   function renderCompact(state) {
-    screen(root2, () => {
-      root2.replaceChildren();
+    screen(root, () => {
+      root.replaceChildren();
       const { root: sheetRoot, body: wrap2 } = sheet();
       let name = state.keeper;
       wrap2.append(el("h2", "p-title", t("keeper.19")));
@@ -2447,7 +2223,7 @@ function cardSetup(opts) {
         }) : button("p-btn p-btn-quiet", t("keeper.18"), opts.onDone)
       );
       wrap2.append(actions, status);
-      root2.append(sheetRoot);
+      root.append(sheetRoot);
       nameField.input.focus();
       async function save() {
         if (saving) return;
@@ -2542,887 +2318,6 @@ async function resolveClaim(url, confirm = false) {
   } catch (err) {
     return err instanceof ApiError && err.status > 0 ? { kind: "refused" } : { kind: "none" };
   }
-}
-
-// src/client/core/my-duck.ts
-function saysNoSuchDuck(err) {
-  return err instanceof ApiError && err.status === 404 && err.message === "not found";
-}
-async function checkKey(key) {
-  try {
-    const res = await api.mine(key);
-    const id = typeof res.duck?.id === "string" ? res.duck.id : null;
-    return id ? { state: "ok", id } : { state: "unknown" };
-  } catch (err) {
-    return saysNoSuchDuck(err) ? { state: "gone" } : { state: "unknown" };
-  }
-}
-async function adoptLinkKey(linkKey) {
-  const checked = await checkKey(linkKey);
-  if (checked.state === "ok") {
-    rememberEditKey(linkKey);
-    return { key: linkKey, id: checked.id, dead: false, unchecked: false };
-  }
-  if (checked.state === "gone") {
-    forgetEditKey(linkKey);
-    return { key: recallEditKey(), id: null, dead: true, unchecked: false };
-  }
-  if (recallEditKey() === null) rememberEditKey(linkKey);
-  return { key: recallEditKey(), id: null, dead: false, unchecked: true };
-}
-async function resolveSavedKey() {
-  const key = recallEditKey();
-  if (!key) return { key: null, id: null };
-  const checked = await checkKey(key);
-  if (checked.state === "ok") return { key, id: checked.id };
-  if (checked.state === "gone") {
-    forgetEditKey(key);
-    return { key: null, id: null };
-  }
-  return { key, id: null };
-}
-function markMine(ducks, mineId) {
-  for (const d of ducks) d.mine = mineId !== null && d.id === mineId;
-}
-function within(answer, ms) {
-  return new Promise((done) => {
-    const timer = setTimeout(() => done(null), ms);
-    answer.then(
-      (value) => {
-        clearTimeout(timer);
-        done(value);
-      },
-      () => {
-        clearTimeout(timer);
-        done(null);
-      }
-    );
-  });
-}
-
-// src/client/flows/studio.ts
-var EDIT_CELL = 12;
-var SELECT_INK = "#0b3d52";
-var GRID_INK = "rgba(11, 61, 82, 0.13)";
-function studioScreen(root2, opts) {
-  const { state } = opts;
-  root2.replaceChildren();
-  const { root: viewRoot, body: wrap2 } = view();
-  const nav2 = nav(
-    { label: t("studio.01"), onClick: opts.onBack },
-    t("studio.02"),
-    opts.forward ? void 0 : { label: t("studio.03"), onClick: opts.onNext }
-  );
-  const canvas = el("canvas", "p-edit");
-  canvas.width = GRID * EDIT_CELL;
-  canvas.height = GRID * EDIT_CELL;
-  canvas.setAttribute("role", "img");
-  canvas.setAttribute("aria-label", t("studio.04"));
-  const ctx = canvas.getContext("2d");
-  ctx.imageSmoothingEnabled = false;
-  const water = createWaterBuffer(GRID, GRID);
-  const redraw = () => {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    drawWater(water, 0, false);
-    blitWater(ctx, water, canvas.width, canvas.height);
-    if (tab === "draw") {
-      ctx.strokeStyle = GRID_INK;
-      ctx.lineWidth = 1;
-      for (let i = 1; i < GRID; i++) {
-        const at = i * EDIT_CELL + 0.5;
-        ctx.beginPath();
-        ctx.moveTo(at, 0);
-        ctx.lineTo(at, canvas.height);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(0, at);
-        ctx.lineTo(canvas.width, at);
-        ctx.stroke();
-      }
-    }
-    drawDuck(
-      ctx,
-      { fortune: opts.fortune, tint: state.tint, paint: state.paint, stickers: state.stickers },
-      0,
-      0,
-      EDIT_CELL
-    );
-    if (dragging) {
-      const st = dragging;
-      const def = STICKERS[st.id];
-      if (def) {
-        ctx.strokeStyle = SELECT_INK;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(
-          (st.x - def.ax) * EDIT_CELL - 1,
-          (st.y - def.ay) * EDIT_CELL - 1,
-          def.rows[0].length * EDIT_CELL + 2,
-          def.rows.length * EDIT_CELL + 2
-        );
-      }
-    }
-    opts.onChange(state);
-  };
-  let colour = 1;
-  let brush = 1;
-  let erasing = false;
-  let slotFilter = "hat";
-  const cellOf = (e) => {
-    const rect = canvas.getBoundingClientRect();
-    const x = Math.floor((e.clientX - rect.left) / rect.width * GRID);
-    const y = Math.floor((e.clientY - rect.top) / rect.height * GRID);
-    return x < 0 || y < 0 || x >= GRID || y >= GRID ? null : { x, y };
-  };
-  let painting = false;
-  let dragging = null;
-  const paintAt = (c) => {
-    for (let dy = 0; dy < brush; dy++) {
-      for (let dx = 0; dx < brush; dx++) {
-        const px = c.x + dx;
-        const py = c.y + dy;
-        if (px >= GRID || py >= GRID) continue;
-        state.paint[py * GRID + px] = erasing ? 0 : clampPaintValue(colour);
-      }
-    }
-    redraw();
-  };
-  canvas.onpointerdown = (e) => {
-    const c = cellOf(e);
-    if (!c) return;
-    e.preventDefault();
-    canvas.setPointerCapture(e.pointerId);
-    if (tab === "stickers") {
-      const hit2 = stickerAt(state.stickers, c.x, c.y, STICKER_GRAB_SLACK);
-      dragging = hit2 >= 0 ? state.stickers[hit2] : null;
-      if (dragging) {
-        remember();
-        redraw();
-      }
-      return;
-    }
-    if (tab !== "draw") return;
-    remember();
-    painting = true;
-    paintAt(c);
-  };
-  canvas.onpointermove = (e) => {
-    const c = cellOf(e);
-    if (!c) return;
-    if (dragging) {
-      if (!state.stickers.includes(dragging)) {
-        dragging = null;
-        redraw();
-        return;
-      }
-      dragging.x = c.x;
-      dragging.y = c.y;
-      redraw();
-      return;
-    }
-    if (painting) paintAt(c);
-  };
-  const release = () => {
-    painting = false;
-    if (dragging) {
-      dragging = null;
-      redraw();
-    }
-  };
-  canvas.onpointerup = release;
-  canvas.onpointercancel = release;
-  const UNDO_DEPTH = 24;
-  const history2 = [];
-  let undoBtn = null;
-  const syncUtils = () => {
-    if (undoBtn) undoBtn.disabled = history2.length === 0;
-  };
-  const remember = () => {
-    history2.push({
-      paint: state.paint.slice(),
-      // Copied, not referenced: a sticker that is about to be DRAGGED is
-      // the same object the step would be holding, so the snapshot would
-      // follow the finger and undo would restore where it ended up.
-      stickers: state.stickers.map((st) => ({ ...st })),
-      tint: state.tint
-    });
-    if (history2.length > UNDO_DEPTH) history2.shift();
-    syncUtils();
-  };
-  const utils = el("div", "p-utils");
-  const util = (name, label, onClick) => {
-    const b = button("p-icon-btn", "", onClick, label);
-    b.append(icon(name, 22));
-    return b;
-  };
-  utils.append(
-    undoBtn = util("undo", t("studio.05"), () => {
-      const last = history2.pop();
-      if (!last) return;
-      state.paint = last.paint;
-      state.stickers = last.stickers;
-      state.tint = last.tint;
-      redraw();
-      drawPanel();
-      syncUtils();
-    }),
-    util("clear", t("studio.06"), () => {
-      remember();
-      state.paint = new Uint8Array(GRID * GRID);
-      state.stickers = [];
-      redraw();
-      drawPanel();
-    }),
-    util("dice", t("studio.07"), () => {
-      remember();
-      state.tint = Math.floor(Math.random() * TINTS.length);
-      state.stickers = surpriseStickers(opts.fortune);
-      redraw();
-      drawPanel();
-    })
-  );
-  syncUtils();
-  let tab = "colour";
-  const panel = el("div", "p-panel");
-  const tabs = el("div", "p-tabs");
-  const setTab = (next) => {
-    release();
-    tab = next;
-    [...tabs.children].forEach(
-      (c) => c.classList.toggle("on", c.dataset.tab === next)
-    );
-    hint.textContent = next === "stickers" ? t("studio.18") : t("studio.19");
-    redraw();
-    drawPanel();
-  };
-  for (const [key, label] of [
-    ["colour", t("studio.08")],
-    ["stickers", t("studio.09")],
-    ["draw", t("studio.10")]
-  ]) {
-    const b = button("p-tab", label, () => setTab(key));
-    b.dataset.tab = key;
-    tabs.append(b);
-  }
-  function drawPanel() {
-    panel.replaceChildren();
-    if (tab === "colour") return colourPanel();
-    if (tab === "stickers") return stickerPanel();
-    return paintPanel();
-  }
-  function colourPanel() {
-    const swatches = el("div", "p-swatches");
-    TINTS.forEach((colour2, i) => {
-      const b = button("p-swatch", "", () => {
-        remember();
-        state.tint = i;
-        redraw();
-        drawPanel();
-      }, `${t("studio.11")} ${i + 1}`);
-      b.style.background = colour2;
-      b.classList.toggle("on", state.tint === i);
-      swatches.append(b);
-    });
-    panel.append(el("p", "p-mini", t("studio.11")), swatches);
-  }
-  function stickerPanel() {
-    const slots = el("div", "p-slotrow");
-    const grid = el("div", "p-stickers");
-    for (const slot of Object.keys(SLOT_LABELS)) {
-      const b = button("p-slot", SLOT_LABELS[slot], () => {
-        slotFilter = slot;
-        drawPanel();
-      });
-      b.classList.toggle("on", slotFilter === slot);
-      slots.append(b);
-    }
-    for (const [id, def] of Object.entries(STICKERS)) {
-      if (def.slot !== slotFilter) continue;
-      const already = state.stickers.find((s) => s.id === id);
-      const b = button("p-sticker", "", () => {
-        remember();
-        if (already) {
-          state.stickers = state.stickers.filter((s) => s.id !== id);
-        } else {
-          if (state.stickers.length >= MAX_STICKERS) state.stickers.shift();
-          const [ox, oy] = slotOnDuck(SLOT_ORIGIN[def.slot], FORTUNES[opts.fortune]?.key ?? "little");
-          state.stickers.push({ id, x: ox, y: oy });
-        }
-        redraw();
-        drawPanel();
-      }, def.name);
-      b.classList.toggle("on", Boolean(already));
-      const c = el("canvas", "p-sticker-art");
-      const cell = 4;
-      c.width = def.rows[0].length * cell;
-      c.height = def.rows.length * cell;
-      const cc = c.getContext("2d");
-      cc.imageSmoothingEnabled = false;
-      def.rows.forEach((row, y) => {
-        [...row].forEach((ch, x) => {
-          if (ch === ".") return;
-          cc.fillStyle = STICKER_COLOURS[ch] ?? "#2B2B24";
-          cc.fillRect(x * cell, y * cell, cell, cell);
-        });
-      });
-      b.append(c);
-      grid.append(b);
-    }
-    panel.append(slots, grid);
-  }
-  function paintPanel() {
-    const tools = el("div", "p-tools");
-    const brush1 = button("p-chip", t("studio.13"), () => {
-      brush = 1;
-      erasing = false;
-      syncTools();
-    });
-    const brush2 = button("p-chip", t("studio.14"), () => {
-      brush = 2;
-      erasing = false;
-      syncTools();
-    });
-    const erase = button("p-chip", t("studio.15"), () => {
-      erasing = !erasing;
-      syncTools();
-    });
-    const syncTools = () => {
-      brush1.classList.toggle("on", brush === 1 && !erasing);
-      brush2.classList.toggle("on", brush === 2 && !erasing);
-      erase.classList.toggle("on", erasing);
-    };
-    syncTools();
-    tools.append(brush1, brush2, erase);
-    panel.append(el("p", "p-mini", t("studio.12")), tools, el("p", "p-mini", t("studio.16")));
-    const swatches = el("div", "p-swatches");
-    PAINT_COLOURS.forEach((c, i) => {
-      const b = button("p-swatch", "", () => {
-        colour = i + 1;
-        erasing = false;
-        syncTools();
-        drawPanel();
-      }, `${t("studio.16")} ${i + 1}`);
-      b.style.background = c;
-      b.classList.toggle("on", colour === i + 1);
-      swatches.append(b);
-    });
-    panel.append(swatches);
-  }
-  const foot = el("div", "p-foot");
-  const hint = el("p", "p-hint", "");
-  foot.append(
-    el("div", "p-actions").appendChild(button("p-btn", opts.forward ?? t("studio.17"), opts.onNext)).parentElement,
-    hint
-  );
-  const stage = el("div", "p-edit-frame");
-  stage.append(canvas);
-  wrap2.append(nav2, stage, utils, tabs, panel, foot);
-  root2.append(viewRoot);
-  setTab("colour");
-  redraw();
-}
-var STICKER_COLOURS = {
-  k: "#2B2B24",
-  w: "#FFFFFF",
-  r: "#FF4B4B",
-  y: "#FFCA00",
-  b: "#3FB5D8",
-  g: "#5AD08A",
-  p: "#FF6FA5",
-  o: "#FF8953",
-  n: "#8B5E34",
-  s: "#C9D6DC"
-};
-var SLOT_CHANCE = 0.55;
-function surpriseStickers(fortune) {
-  const key = FORTUNES[fortune]?.key ?? "little";
-  const bySlot = /* @__PURE__ */ new Map();
-  for (const [id, def] of Object.entries(STICKERS)) {
-    bySlot.set(def.slot, [...bySlot.get(def.slot) ?? [], id]);
-  }
-  const picked = [];
-  for (const [slot, ids] of bySlot) {
-    if (Math.random() >= SLOT_CHANCE) continue;
-    if (picked.length >= MAX_STICKERS) break;
-    const id = ids[Math.floor(Math.random() * ids.length)];
-    const [x, y] = slotOnDuck(SLOT_ORIGIN[slot], key);
-    picked.push({ id, x, y });
-  }
-  return picked;
-}
-function toPayload(state) {
-  const painted = state.paint.some((v) => v !== 0);
-  return {
-    tint: state.tint,
-    stickers: state.stickers,
-    // Empty means empty. Sending 384 characters of zeros would store a
-    // blank layer on every duck that never used the brush.
-    paint: painted ? encodePaint(state.paint) : ""
-  };
-}
-
-// src/client/flows/mine.ts
-var MOUNT_GRACE_TICKS = 24;
-function since(created) {
-  const days = Math.floor((Date.now() / 1e3 - created) / 86400);
-  if (days <= 0) return t("live.today");
-  if (days === 1) return t("live.day");
-  return t("live.days", { n: String(days) });
-}
-function mineScreen(opts) {
-  const { root: root2, editKey } = opts;
-  const loading = () => screen(root2, () => {
-    root2.replaceChildren();
-    root2.append(el("div", "p-screen p-centre").appendChild(el("p", "p-body", t("live.loading"))).parentElement);
-  });
-  loading();
-  const load = async () => {
-    let duck;
-    try {
-      const res = await api.mine(editKey);
-      duck = res.duck;
-    } catch (err) {
-      const dead = saysNoSuchDuck(err);
-      if (dead) forgetEditKey(editKey);
-      return screen(root2, () => {
-        root2.replaceChildren();
-        const { root: sheetRoot, body: wrap2 } = sheet(true);
-        wrap2.append(
-          el("p", "p-title", t(dead ? "live.nolink" : "live.mine.offline")),
-          el("p", "p-body", t(dead ? "live.nolink.body" : "live.mine.offline.body"))
-        );
-        if (dead) {
-          wrap2.append(button("p-btn", t("mine.05"), opts.onPond));
-        } else {
-          const actions = el("div", "p-actions");
-          actions.append(
-            button("p-btn", t("live.retry"), () => {
-              loading();
-              void load();
-            }),
-            button("p-btn p-btn-quiet", t("mine.05"), opts.onPond)
-          );
-          wrap2.append(actions);
-        }
-        root2.append(sheetRoot);
-      });
-    }
-    view2(duck);
-  };
-  void load();
-  function preview(duck, size = 5) {
-    const c = el("canvas", "p-preview");
-    c.width = GRID * size;
-    c.height = GRID * size;
-    const ctx = c.getContext("2d");
-    ctx.imageSmoothingEnabled = false;
-    drawDuck(
-      ctx,
-      {
-        fortune: duck.fortune,
-        tint: duck.tint,
-        paint: decodePaint(duck.paint),
-        stickers: duck.stickers
-      },
-      0,
-      0,
-      size
-    );
-    return c;
-  }
-  function view2(duck) {
-    screen(root2, () => {
-      root2.replaceChildren();
-      const { root: viewRoot, body: wrap2 } = view();
-      wrap2.classList.add("p-mine-view");
-      const status = el("p", "p-note p-save-note", "");
-      function doSave() {
-        status.textContent = "";
-        const tidy = slug.trim().toLowerCase();
-        const renamed = tidy && tidy !== duck.slug ? api.rename(editKey, tidy).then((res) => {
-          duck.slug = res.slug;
-        }) : Promise.resolve();
-        void renamed.then(saveTheRest, (err) => {
-          status.textContent = err instanceof ApiError && err.status === 409 ? t("manage.13") : t("live.error");
-        });
-      }
-      wrap2.append(
-        nav(
-          // A SHORT label. "Back to the pond" in the corner is wide enough
-          // to shove the title off centre.
-          { label: t("studio.01"), onClick: opts.onPond },
-          t("mine.02"),
-          // Short here too, for the same reason: "Save changes" is the
-          // sentence a full-width button has room for, and this is not one.
-          { label: t("manage.20"), onClick: () => doSave() }
-        ),
-        status
-      );
-      const header = el("div", "p-mine-head");
-      const stage = el("div", "p-orbit p-orbit-compact");
-      const ring = el("canvas", "p-orbit-art");
-      ring.width = ORBIT_SIZE;
-      ring.height = ORBIT_SIZE;
-      ring.setAttribute("role", "img");
-      ring.setAttribute("aria-label", t("mine.01"));
-      stage.append(ring);
-      const bumps = duck.bumps === 1 ? t("live.bumps.one") : t("live.bumps", { n: String(duck.bumps) });
-      const stats = el("p", "p-orbit-who", `${since(duck.created)} · ${bumps}`);
-      header.append(stage, stats);
-      wrap2.append(header);
-      startOrbit(ring, stats, duck);
-      let name = duck.name;
-      let message = duck.message;
-      const nameField = field({
-        label: t("sign.03"),
-        placeholder: t("sign.04"),
-        max: 18,
-        value: name,
-        onInput: (v) => {
-          name = v;
-        }
-      });
-      const messageField = field({
-        label: t("sign.06"),
-        placeholder: t("sign.07"),
-        max: 90,
-        value: message,
-        multiline: true,
-        onInput: (v) => {
-          message = v;
-        }
-      });
-      let slug = duck.slug;
-      const slugHint = el("p", "p-hint p-hint-inline", "");
-      const slugField = field({
-        label: t("manage.10"),
-        placeholder: t("manage.11"),
-        max: SLUG_MAX,
-        value: duck.slug,
-        onInput: (v) => {
-          slug = v;
-          void checkSlug(v);
-        }
-      });
-      slugField.wrap.append(slugHint);
-      let checking = 0;
-      async function checkSlug(value) {
-        const mine = ++checking;
-        const tidy = value.trim().toLowerCase();
-        if (tidy === duck.slug) {
-          slugHint.textContent = "";
-          return;
-        }
-        if (tidy.length < SLUG_MIN) {
-          slugHint.textContent = t("manage.14");
-          slugHint.classList.remove("p-hint-good");
-          return;
-        }
-        try {
-          const res = await api.slugFree(tidy);
-          if (mine !== checking) return;
-          slugHint.textContent = res.ok ? t("manage.12") : t("manage.13");
-          slugHint.classList.toggle("p-hint-good", res.ok);
-        } catch {
-          if (mine === checking) slugHint.textContent = "";
-        }
-      }
-      let contact = "";
-      const contactField = field({
-        label: t("contact.04"),
-        placeholder: t("contact.05"),
-        max: 120,
-        value: "",
-        onInput: (v) => {
-          contact = v;
-        }
-      });
-      const contactNote = el("p", "p-hint-block p-hint-tight", t("manage.19"));
-      const takeBack = button("p-linkish", t("manage.23"), () => {
-        takeBack.disabled = true;
-        void api.withdrawContact(editKey).then(
-          () => {
-            contactNote.textContent = t("manage.17");
-            takeBack.remove();
-          },
-          () => {
-            contactNote.textContent = t("live.error");
-            takeBack.disabled = false;
-          }
-        );
-      });
-      const contactFoot = el("div", "p-contact-foot");
-      contactFoot.append(contactNote, takeBack);
-      contactField.wrap.append(contactFoot);
-      const linkRow = el("div", "p-linkrow");
-      const linkText = el("span", "p-linkrow-url", `${location.origin}/e/${editKey}`);
-      const copy = button("p-chip", t("manage.21"), () => {
-        void copyText(`${location.origin}/e/${editKey}`).then((ok) => {
-          if (!ok) return;
-          copy.textContent = t("manage.22");
-          window.setTimeout(() => {
-            copy.textContent = t("manage.21");
-          }, 1400);
-        });
-      });
-      linkRow.append(el("span", "p-field-label", t("manage.05")), linkText, copy);
-      wrap2.append(nameField.wrap, messageField.wrap, slugField.wrap, contactField.wrap, linkRow);
-      const saveTheRest = () => {
-        if (contact.trim()) {
-          void api.setContact(editKey, contact.trim()).then(
-            () => {
-              contact = "";
-              contactField.input.value = "";
-            },
-            () => {
-              status.textContent = t("live.error");
-            }
-          );
-        }
-        void api.update(editKey, {
-          tint: duck.tint,
-          stickers: duck.stickers,
-          paint: duck.paint,
-          name,
-          message
-        }).then(
-          () => {
-            duck.name = name;
-            duck.message = message;
-            status.textContent = t("live.saved");
-          },
-          (err) => {
-            status.textContent = err instanceof ApiError && err.status === 0 ? t("live.offline") : t("live.error");
-          }
-        );
-      };
-      wrap2.append(spacer());
-      const actions = el("div", "p-actions");
-      actions.append(button("p-btn p-btn-quiet", t("mine.06"), () => redecorate(duck)));
-      wrap2.append(actions);
-      const card = el("div", "p-cardrow");
-      card.hidden = true;
-      wrap2.append(card);
-      void fetch(`/api/keeper?editKey=${encodeURIComponent(editKey)}`, {
-        credentials: "same-origin"
-      }).then(
-        async (res) => {
-          if (!res.ok || !card.isConnected) return;
-          const state = await res.json();
-          card.hidden = false;
-          const who = state.keeper ? t("live.keeper.hint", { keeper: state.keeper }) : t("keeper.06");
-          card.append(
-            el("span", "p-field-label", t("keeper.22")),
-            el("p", "p-hint-block", who),
-            button("p-btn p-btn-quiet", t("keeper.23"), () => {
-              cardSetup({
-                root: root2,
-                compact: true,
-                editKey,
-                onDone: () => mineScreen(opts)
-              });
-            }),
-            handOnButton()
-          );
-        },
-        // Not keeping a card is the ordinary case, and a failed question
-        // about it should look exactly like the answer "no".
-        () => {
-        }
-      );
-      function handOnButton() {
-        const box = el("div", "p-danger");
-        const start = button("p-btn p-btn-danger", t("keeper.25"), () => {
-          box.replaceChildren(
-            el("p", "p-note", t("keeper.26")),
-            button("p-btn p-btn-danger", t("keeper.27"), () => {
-              void api.keeperEnd(editKey).then(
-                () => mineScreen(opts),
-                () => box.append(el("p", "p-note", t("live.error")))
-              );
-            }),
-            button("p-btn p-btn-quiet", t("keeper.28"), () => box.replaceChildren(start))
-          );
-        });
-        box.append(start);
-        return box;
-      }
-      const danger = el("div", "p-danger");
-      const remove = button("p-btn p-btn-danger", t("manage.09"), () => {
-        danger.replaceChildren(
-          el("p", "p-body", t("live.remove.sure")),
-          el("p", "p-note", t("manage.07"))
-        );
-        const confirm = el("div", "p-actions");
-        confirm.append(
-          button("p-btn p-btn-danger", t("live.remove.yes"), () => {
-            void api.remove(editKey).then(
-              () => {
-                clearDraft();
-                forgetEditKey(editKey);
-                gone();
-              },
-              () => {
-                danger.replaceChildren(el("p", "p-note", t("live.error")));
-              }
-            );
-          }),
-          button("p-btn p-btn-quiet", t("pond.37"), () => view2(duck))
-        );
-        danger.append(confirm);
-      });
-      danger.append(remove);
-      wrap2.append(danger);
-      root2.append(viewRoot);
-    });
-  }
-  function startOrbit(canvas, stats, duck) {
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    let wavers = [];
-    let tick = 0;
-    let mounted = false;
-    let waited = 0;
-    const paint = () => {
-      if (!canvas.isConnected) {
-        if (mounted || ++waited > MOUNT_GRACE_TICKS) window.clearInterval(timer);
-        return;
-      }
-      mounted = true;
-      drawOrbit(ctx, duck, wavers, tick++, ORBIT_SIZE, false);
-    };
-    const timer = window.setInterval(paint, STEP_MS);
-    paint();
-    void api.bumpers(duck.id).then(
-      (res) => {
-        if (!canvas.isConnected || !res.bumpers.length) return;
-        wavers = res.bumpers;
-        const names = res.bumpers.map((b) => b.name).filter(Boolean);
-        if (names.length) {
-          stats.textContent = `${since(duck.created)} · ${t("mine.04", { names: nameList(names) })}`;
-        }
-        paint();
-      },
-      // A screen that shows your duck is still a screen worth having.
-      () => {
-      }
-    );
-  }
-  function nameList(names) {
-    try {
-      return new Intl.ListFormat(document.documentElement.lang || "en", {
-        style: "long",
-        type: "conjunction"
-      }).format(names);
-    } catch {
-      return names.join(", ");
-    }
-  }
-  function redecorate(duck) {
-    const state = {
-      tint: duck.tint,
-      stickers: duck.stickers.map((st) => ({ ...st })),
-      paint: decodePaint(duck.paint)
-    };
-    studioScreen(root2, {
-      fortune: duck.fortune,
-      state,
-      // Not "Skip" and not "Next": this duck is already in the pond, so
-      // the only thing forward means here is keeping what you changed.
-      forward: t("manage.08"),
-      onChange: () => {
-      },
-      onBack: () => view2(duck),
-      onNext: () => {
-        const { tint, stickers, paint } = toPayload(state);
-        void api.update(editKey, { tint, stickers, paint, name: duck.name, message: duck.message }).then(
-          () => {
-            duck.tint = tint;
-            duck.stickers = stickers;
-            duck.paint = paint;
-            view2(duck);
-          },
-          () => {
-            const note = el("p", "p-note", t("live.error"));
-            root2.querySelector(".p-screen")?.append(note);
-          }
-        );
-      }
-    });
-  }
-  function gone() {
-    screen(root2, () => {
-      root2.replaceChildren();
-      const { root: sheetRoot, body: wrap2 } = sheet(true);
-      wrap2.append(
-        el("h2", "p-title", t("live.removed")),
-        el("p", "p-body", t("live.removed.body")),
-        button("p-btn", t("mine.05"), opts.onPond)
-      );
-      root2.append(sheetRoot);
-    });
-  }
-}
-
-// src/client/ui/overlay.ts
-var stack = [];
-var listening = false;
-var FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
-function top() {
-  while (stack.length && !stack[stack.length - 1].node.isConnected) stack.pop();
-  return stack[stack.length - 1] ?? null;
-}
-function onKey(e) {
-  if (e.isComposing || e.keyCode === 229) return;
-  const open = top();
-  if (!open) return;
-  if (e.key === "Escape") {
-    e.preventDefault();
-    open.close();
-    return;
-  }
-  if (e.key !== "Tab") return;
-  const stops = [...open.node.querySelectorAll(FOCUSABLE)];
-  if (stops.length === 0) {
-    e.preventDefault();
-    return;
-  }
-  const first = stops[0];
-  const last = stops[stops.length - 1];
-  const at = document.activeElement;
-  const inside = at instanceof Node && open.node.contains(at) && at !== open.node;
-  if (e.shiftKey && (!inside || at === first)) {
-    e.preventDefault();
-    last.focus();
-  } else if (!e.shiftKey && (!inside || at === last)) {
-    e.preventDefault();
-    first.focus();
-  }
-}
-function openDialog(node, opts) {
-  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  node.setAttribute("role", "dialog");
-  node.setAttribute("aria-modal", "true");
-  node.setAttribute("aria-label", opts.label);
-  if (!node.hasAttribute("tabindex")) node.tabIndex = -1;
-  let closed = false;
-  const entry = {
-    node,
-    close: () => {
-      if (closed) return;
-      closed = true;
-      const at = stack.indexOf(entry);
-      if (at >= 0) stack.splice(at, 1);
-      opts.onClose();
-      if (opener?.isConnected && opener !== document.body) opener.focus({ preventScroll: true });
-    }
-  };
-  stack.push(entry);
-  if (!listening) {
-    listening = true;
-    document.addEventListener("keydown", onKey);
-  }
-  node.focus({ preventScroll: true });
-  return { close: entry.close };
 }
 
 // src/client/core/poller.ts
@@ -3739,379 +2634,6 @@ function project(wx, wy, cam, renderCell, canvasW, canvasH, side) {
   };
 }
 
-// src/client/flows/release-failure.ts
-function duckIn(data) {
-  const duck = data?.duck;
-  if (!duck) return null;
-  const { id, slug, editKey } = duck;
-  return typeof id === "string" && typeof slug === "string" && typeof editKey === "string" ? { id, slug, editKey } : null;
-}
-function classifyReleaseError(err) {
-  if (!(err instanceof ApiError)) return { kind: "error" };
-  if (err.status === 0) return { kind: "offline" };
-  if (err.status === 401) return { kind: "expired" };
-  if (err.status === 409) {
-    const duck = duckIn(err.data);
-    if (duck) return { kind: "made", duck };
-    return err.message === "already released" ? { kind: "spent" } : { kind: "expired" };
-  }
-  return { kind: "error" };
-}
-function failureView(kind) {
-  switch (kind) {
-    case "expired":
-      return { title: "live.expired", body: "live.expired.body", action: "pond" };
-    case "spent":
-      return { title: "live.spent", body: "live.spent.body", action: "pond" };
-    case "offline":
-      return { title: "live.offline", body: "live.offline.body", action: "retry" };
-    case "error":
-      return { title: "live.error", body: "live.error.body", action: "retry" };
-  }
-}
-
-// src/client/flows/release-flow.ts
-function blankDraft() {
-  return {
-    studio: { tint: 0, stickers: [], paint: new Uint8Array(GRID * GRID) },
-    name: "",
-    message: "",
-    contact: "",
-    // The narrowest scope, which is the only one the screen promises.
-    scope: "david"
-  };
-}
-function restore() {
-  const d = blankDraft();
-  const saved = loadDraft();
-  if (!saved) return d;
-  d.studio.tint = saved.tint ?? 0;
-  d.studio.stickers = saved.stickers ?? [];
-  d.studio.paint = decodePaint(saved.paint);
-  d.name = saved.name ?? "";
-  d.message = saved.message ?? "";
-  d.contact = saved.contact ?? "";
-  d.scope = saved.scope ?? "david";
-  return d;
-}
-function releaseFlow(opts) {
-  const { root: root2 } = opts;
-  const draft = restore();
-  const persist = () => {
-    const { tint, stickers, paint } = toPayload(draft.studio);
-    saveDraft({
-      tint,
-      stickers,
-      paint,
-      name: draft.name,
-      message: draft.message,
-      contact: draft.contact,
-      scope: draft.scope
-    });
-  };
-  function preview(size = 5) {
-    const c = el("canvas", "p-preview");
-    c.width = GRID * size;
-    c.height = GRID * size;
-    const ctx = c.getContext("2d");
-    ctx.imageSmoothingEnabled = false;
-    drawDuck(
-      ctx,
-      {
-        fortune: opts.fortune,
-        tint: draft.studio.tint,
-        paint: draft.studio.paint,
-        stickers: draft.studio.stickers
-      },
-      0,
-      0,
-      size
-    );
-    return c;
-  }
-  function arrivalBody() {
-    root2.replaceChildren();
-    const { root: sheetRoot, body: wrap2 } = sheet(true);
-    wrap2.append(
-      el("p", "p-eyebrow", t("arrival.01")),
-      el("h1", "p-title p-fortune-title", fortuneTitle(opts.fortune)),
-      el("p", "p-body", t("arrival.03"))
-    );
-    const actions = el("div", "p-actions");
-    actions.append(
-      button("p-btn", t("arrival.04"), () => {
-        endArrival();
-        studio();
-      }),
-      // The escape hatch matters: someone who just wants to look must not
-      // have to make a duck first.
-      button("p-btn p-btn-quiet", t("arrival.05"), () => {
-        endArrival();
-        opts.onBrowse();
-      })
-    );
-    wrap2.append(actions);
-    sheetRoot.classList.add("p-waiting");
-    root2.append(sheetRoot);
-    endArrival = opts.playArrival(opts.fortune, draft.studio.tint, sheetRoot, () => {
-      sheetRoot.classList.remove("p-waiting");
-      const heading = sheetRoot.querySelector("h2, .p-title");
-      if (heading) {
-        heading.tabIndex = -1;
-        heading.focus({ preventScroll: true });
-      }
-    });
-  }
-  let endArrival = () => {
-  };
-  function studio() {
-    studioScreen(root2, {
-      fortune: opts.fortune,
-      state: draft.studio,
-      onChange: persist,
-      onNext: sign,
-      onBack: arrival2
-    });
-  }
-  function signBody() {
-    root2.replaceChildren();
-    const { root: viewRoot, body: wrap2 } = view();
-    wrap2.append(nav({ label: t("studio.01"), onClick: studio }, t("sign.01")));
-    wrap2.append(preview(6), el("h2", "p-title", t("sign.02")));
-    const name = field({
-      label: t("sign.03"),
-      placeholder: t("sign.04"),
-      max: 18,
-      value: draft.name,
-      onInput: (v) => {
-        draft.name = v;
-        persist();
-      }
-    });
-    const message = field({
-      label: t("sign.06"),
-      placeholder: t("sign.07"),
-      max: 90,
-      value: draft.message,
-      multiline: true,
-      onInput: (v) => {
-        draft.message = v;
-        persist();
-      }
-    });
-    wrap2.append(name.wrap, message.wrap);
-    wrap2.append(el("p", "p-note", t("sign.08")));
-    wrap2.append(spacer());
-    wrap2.append(
-      el("div", "p-actions").appendChild(button("p-btn", t("sign.09"), contact)).parentElement
-    );
-    root2.append(viewRoot);
-  }
-  function contactBody() {
-    root2.replaceChildren();
-    const { root: viewRoot, body: wrap2 } = view();
-    wrap2.append(nav({ label: t("studio.01"), onClick: sign }, t("contact.01")));
-    wrap2.append(
-      el("h2", "p-title", t("contact.02")),
-      el("p", "p-body", t("contact.03"))
-    );
-    const scopes = el("div", "p-scopes");
-    const scopeLabel = el("p", "p-field-label", SCOPE_STRINGS["scope.01"]);
-    const options = [["david", t("scope.02")]];
-    if (opts.keeper) {
-      options.push(["keeper", t("scope.03", { keeper: opts.keeper })]);
-      options.push(["keeper_and_david", t("scope.04", { keeper: opts.keeper })]);
-    }
-    const choosable = options.length > 1;
-    if (!choosable && draft.scope !== "david") {
-      draft.scope = "david";
-      persist();
-    }
-    const syncScope = () => {
-      const given = draft.contact.trim().length > 0 && choosable;
-      scopeLabel.hidden = !given;
-      scopes.hidden = !given;
-      scopeButtons.forEach((b, i) => b.classList.toggle("on", options[i][0] === draft.scope));
-    };
-    const scopeButtons = options.map(
-      ([value, label]) => button("p-chip", label, () => {
-        draft.scope = value;
-        persist();
-        syncScope();
-      })
-    );
-    scopeButtons.forEach((b) => scopes.append(b));
-    const input = field({
-      label: t("contact.04"),
-      placeholder: t("contact.05"),
-      max: 120,
-      value: draft.contact,
-      onInput: (v) => {
-        draft.contact = v;
-        persist();
-        syncScope();
-      }
-    });
-    const postcard = el("p", "p-postcard");
-    const stamp = el("span", "p-postcard-stamp", "💌");
-    stamp.setAttribute("aria-hidden", "true");
-    postcard.append(stamp, document.createTextNode(t("contact.09")));
-    wrap2.append(input.wrap, scopeLabel, scopes, postcard, el("p", "p-note", t("contact.06")));
-    syncScope();
-    const actions = el("div", "p-actions");
-    actions.append(button("p-btn", t("contact.07"), () => void release()));
-    wrap2.append(spacer(), actions);
-    root2.append(viewRoot);
-    syncScope();
-  }
-  async function release() {
-    root2.replaceChildren();
-    const { root: sheetRoot, body: wrap2 } = sheet(true);
-    const status = el("p", "p-body", t("pond.14"));
-    wrap2.append(preview(6), status);
-    root2.append(sheetRoot);
-    const { tint, stickers, paint } = toPayload(draft.studio);
-    const contactValue = draft.contact.trim();
-    const landed = (made) => {
-      rememberEditKey(made.editKey);
-      clearDraft();
-      keep(made);
-      opts.onReleased(made);
-    };
-    try {
-      landed(await api.release({
-        tint,
-        stickers,
-        paint,
-        name: draft.name,
-        message: draft.message,
-        ...contactValue ? { contact: contactValue, scope: draft.scope } : {}
-      }));
-    } catch (err) {
-      const failure = classifyReleaseError(err);
-      if (failure.kind === "made") {
-        landed(failure.duck);
-        return;
-      }
-      const say = failureView(failure.kind);
-      status.textContent = t(say.title);
-      wrap2.append(
-        el("p", "p-body", t(say.body)),
-        el("div", "p-actions").appendChild(
-          say.action === "retry" ? button("p-btn", t("contact.07"), () => void release()) : button("p-btn", t("mine.05"), opts.onBrowse)
-        ).parentElement
-      );
-    }
-  }
-  function keepBody(made) {
-    root2.replaceChildren();
-    const url = `${location.origin}/e/${made.editKey}`;
-    const { root: sheetRoot, body: wrap2 } = sheet();
-    wrap2.append(
-      el("p", "p-eyebrow", t("pond.14")),
-      el("h2", "p-title", t("pond.15")),
-      el("p", "p-body", t("pond.16"))
-    );
-    const link = field({
-      label: t("pond.17"),
-      placeholder: "",
-      max: 200,
-      value: url,
-      readonly: true
-    });
-    const input = link.input;
-    input.classList.add("p-link");
-    const actions = el("div", "p-actions-row");
-    const copy = button("p-btn p-btn-quiet", t("pond.19"), () => {
-      void copyText(url).then((ok) => {
-        if (ok) {
-          copy.textContent = t("pond.40");
-          return;
-        }
-        input.focus();
-        input.select();
-      });
-    });
-    const sms = el("a", "p-btn p-btn-quiet", t("pond.20"));
-    sms.href = `sms:?&body=${encodeURIComponent(t("pond.42", { url }))}`;
-    const mail = el("a", "p-btn p-btn-quiet", t("pond.21"));
-    mail.href = `mailto:?subject=${encodeURIComponent(t("pond.43"))}&body=${encodeURIComponent(t("pond.44", { url }))}`;
-    actions.append(copy, sms, mail);
-    wrap2.append(link.wrap, actions);
-    wrap2.append(
-      el("div", "p-actions").appendChild(
-        button("p-btn", t("pond.22"), () => opts.onDone(made))
-      ).parentElement
-    );
-    root2.append(sheetRoot);
-  }
-  function arrival2() {
-    screen(root2, arrivalBody);
-  }
-  function sign() {
-    screen(root2, signBody);
-  }
-  function contact() {
-    screen(root2, contactBody);
-  }
-  function keep(made) {
-    screen(root2, () => keepBody(made));
-  }
-  const started = draft.name || draft.message || draft.studio.stickers.length || draft.studio.tint !== 0 || draft.studio.paint.some((v) => v !== 0);
-  if (started) studio();
-  else arrival2();
-}
-
-// src/client/ui/report-sheet.ts
-function reportSheet(card, duckId, opts) {
-  const before = [...card.childNodes];
-  card.replaceChildren();
-  card.append(el("p", "p-card-name", t("pond.29")));
-  let reason = null;
-  const note = field({ label: t("pond.34"), placeholder: t("pond.35"), max: 200 });
-  const reasons = el("div", "p-actions");
-  const options = [
-    ["rude", t("pond.30")],
-    ["private", t("pond.31")],
-    ["spam", t("pond.32")],
-    ["other", t("pond.33")]
-  ];
-  const buttons = options.map(
-    ([value, label]) => button("p-chip", label, () => {
-      reason = value;
-      buttons.forEach((b, i) => b.classList.toggle("on", options[i][0] === value));
-      send.disabled = false;
-    })
-  );
-  buttons.forEach((b) => reasons.append(b));
-  const problem = el("p", "p-note", "");
-  problem.hidden = true;
-  const send = button("p-btn", t("pond.36"), () => {
-    if (!reason) return;
-    send.disabled = true;
-    problem.hidden = true;
-    void api.report(duckId, reason, note.input.value).then(
-      () => {
-        const done = el("div", "p-actions");
-        done.append(button("p-btn", t("pond.22"), opts.onClose));
-        card.replaceChildren(el("p", "p-card-name", t("code.05")), done);
-      },
-      (err) => {
-        problem.textContent = err instanceof ApiError && err.status === 0 ? t("live.offline") : t("live.error");
-        problem.hidden = false;
-        send.disabled = false;
-      }
-    );
-  });
-  send.disabled = true;
-  const actions = el("div", "p-actions");
-  actions.append(
-    send,
-    button("p-btn p-btn-quiet", t("pond.37"), () => card.replaceChildren(...before))
-  );
-  card.append(reasons, note.wrap, problem, actions);
-}
-
 // src/client/engine/gestures.ts
 var VELOCITY_WINDOW_MS = 120;
 var TAP_SLOP_PX = 8;
@@ -4119,14 +2641,14 @@ var DOUBLE_TAP_MS = 300;
 var DOUBLE_TAP_SLOP_PX = 32;
 var WHEEL_ZOOM_TAU = 400;
 var Gestures = class {
-  constructor(el3, target) {
-    this.el = el3;
+  constructor(el2, target) {
+    this.el = el2;
     this.target = target;
-    el3.addEventListener("pointerdown", this.down);
-    el3.addEventListener("pointermove", this.move);
-    el3.addEventListener("pointerup", this.up);
-    el3.addEventListener("pointercancel", this.up);
-    el3.addEventListener("wheel", this.wheel, { passive: false });
+    el2.addEventListener("pointerdown", this.down);
+    el2.addEventListener("pointermove", this.move);
+    el2.addEventListener("pointerup", this.up);
+    el2.addEventListener("pointercancel", this.up);
+    el2.addEventListener("wheel", this.wheel, { passive: false });
   }
   el;
   target;
@@ -4512,7 +3034,7 @@ function mergeFire(duck, fire, now) {
   duck.fireLitAt = void 0;
 }
 var DART_MS = 420;
-var DART_STOP_SHORT = GRID * 0.7;
+var DART_STOP_SHORT = GRID2 * 0.7;
 var KNOCK_X = 3.6;
 var KNOCK_Y = 2.4;
 var REBOUND_X = 1.6;
@@ -4523,11 +3045,11 @@ var WANDER_X = 0.14;
 var WANDER_Y = 0.11;
 var DRIFT_DECAY = 0.86;
 var DRIFT_SPEED = 8;
-var SEP_CONTACT = GRID * 0.86;
-var SEP_ROOM = GRID * 1.75;
+var SEP_CONTACT = GRID2 * 0.86;
+var SEP_ROOM = GRID2 * 1.75;
 var SEP_STRENGTH = 0.06;
 var SEP_ROOM_SCALE = 0.16;
-var ARRIVED_ROOM = GRID * 2.6;
+var ARRIVED_ROOM = GRID2 * 2.6;
 var ARRIVED_ROOM_MS = 4200;
 var CALL_PULL = 75e-4;
 var CALL_SWIRL = 0.1;
@@ -4867,7 +3389,7 @@ var PondView = class {
     return {
       x: rect.left + at.x / canvas.width * rect.width,
       y: rect.top + at.y / canvas.height * rect.height,
-      r: GRID / 2 * renderCell * scale
+      r: GRID2 / 2 * renderCell * scale
     };
   }
   /** Find a duck by id, for the arrival zoom and the whistle. */
@@ -4896,14 +3418,14 @@ var PondView = class {
    * screen, behind the notch.
    */
   resize() {
-    const el3 = this.opts.canvas;
-    const rect = el3.getBoundingClientRect();
+    const el2 = this.opts.canvas;
+    const rect = el2.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.round(rect.width * dpr);
     const h = Math.round(rect.height * dpr);
-    if (el3.width === w && el3.height === h) return;
-    el3.width = w;
-    el3.height = h;
+    if (el2.width === w && el2.height === h) return;
+    el2.width = w;
+    el2.height = h;
     this.ctx.imageSmoothingEnabled = false;
     const cell = this.camera.frame().renderCell;
     this.frameAtHome = {
@@ -5255,8 +3777,8 @@ var PondView = class {
     const rect = this.opts.canvas.getBoundingClientRect();
     const waterCss = Math.max(0, rect.height / OVERSCAN - clearBelowCss);
     const tagCells = d.mine && cell >= TAG.MIN_CELL ? -TAG.Y : 0;
-    const blockTop = GRID / 2 + tagCells;
-    const blockBottom = GRID / 2;
+    const blockTop = GRID2 / 2 + tagCells;
+    const blockBottom = GRID2 / 2;
     const offsetCells = -(blockTop - blockBottom) / 2;
     const frameH = rect.height / OVERSCAN * this.dpr() / cell;
     const wantCss = waterCss / 2;
@@ -5500,13 +4022,13 @@ var PondView = class {
     const { w: frameW, h: frameH } = this.visibleFrame();
     if (this.whistling) {
       const called = [];
-      const clear = Math.min(Math.max(frameW, frameH) * 0.52 + GRID, side * 0.42);
+      const clear = Math.min(Math.max(frameW, frameH) * 0.52 + GRID2, side * 0.42);
       for (const d of this.ducks) {
         if (d.dartAt) continue;
         d.r ??= hashId(d.id + "r");
         if (this.whistling(d)) {
           const angle = d.r * Math.PI * 2;
-          const ring = (0.3 + d.r * 0.8) * GRID * 1.9;
+          const ring = (0.3 + d.r * 0.8) * GRID2 * 1.9;
           const tx = gx + Math.cos(angle) * ring;
           const ty = gy + Math.sin(angle) * ring * RING_SQUASH;
           const dx2 = wrapDelta(d.wx, tx, side);
@@ -5727,48 +4249,1697 @@ function bumpsToShow(polled, bumpers) {
   return Math.max(polled > 0 ? polled : 0, named > 0 ? named : 0);
 }
 
-// src/client/main.ts
-function boot() {
-  const el3 = document.getElementById("pond-bootstrap");
-  if (!el3?.textContent) return {};
-  try {
-    return JSON.parse(el3.textContent);
-  } catch {
-    return {};
+// src/client/ui/overlay.ts
+var stack = [];
+var listening = false;
+var FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+function top() {
+  while (stack.length && !stack[stack.length - 1].node.isConnected) stack.pop();
+  return stack[stack.length - 1] ?? null;
+}
+function onKey(e) {
+  if (e.isComposing || e.keyCode === 229) return;
+  const open = top();
+  if (!open) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    open.close();
+    return;
+  }
+  if (e.key !== "Tab") return;
+  const stops = [...open.node.querySelectorAll(FOCUSABLE)];
+  if (stops.length === 0) {
+    e.preventDefault();
+    return;
+  }
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  const at = document.activeElement;
+  const inside = at instanceof Node && open.node.contains(at) && at !== open.node;
+  if (e.shiftKey && (!inside || at === first)) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && (!inside || at === last)) {
+    e.preventDefault();
+    first.focus();
   }
 }
-var root = document.getElementById("pond");
-function el2(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== void 0) node.textContent = text;
-  return node;
+function openDialog(node, opts) {
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  node.setAttribute("role", "dialog");
+  node.setAttribute("aria-modal", "true");
+  node.setAttribute("aria-label", opts.label);
+  if (!node.hasAttribute("tabindex")) node.tabIndex = -1;
+  let closed = false;
+  const entry = {
+    node,
+    close: () => {
+      if (closed) return;
+      closed = true;
+      const at = stack.indexOf(entry);
+      if (at >= 0) stack.splice(at, 1);
+      opts.onClose();
+      if (opener?.isConnected && opener !== document.body) opener.focus({ preventScroll: true });
+    }
+  };
+  stack.push(entry);
+  if (!listening) {
+    listening = true;
+    document.addEventListener("keydown", onKey);
+  }
+  node.focus({ preventScroll: true });
+  return { close: entry.close };
 }
+
+// src/client/ui/report-sheet.ts
+function reportSheet(card, duckId, opts) {
+  const before = [...card.childNodes];
+  card.replaceChildren();
+  card.append(el("p", "p-card-name", t("pond.29")));
+  let reason = null;
+  const note = field({ label: t("pond.34"), placeholder: t("pond.35"), max: 200 });
+  const reasons = el("div", "p-actions");
+  const options = [
+    ["rude", t("pond.30")],
+    ["private", t("pond.31")],
+    ["spam", t("pond.32")],
+    ["other", t("pond.33")]
+  ];
+  const buttons = options.map(
+    ([value, label]) => button("p-chip", label, () => {
+      reason = value;
+      buttons.forEach((b, i) => b.classList.toggle("on", options[i][0] === value));
+      send.disabled = false;
+    })
+  );
+  buttons.forEach((b) => reasons.append(b));
+  const problem = el("p", "p-note", "");
+  problem.hidden = true;
+  const send = button("p-btn", t("pond.36"), () => {
+    if (!reason) return;
+    send.disabled = true;
+    problem.hidden = true;
+    void api.report(duckId, reason, note.input.value).then(
+      () => {
+        const done = el("div", "p-actions");
+        done.append(button("p-btn", t("pond.22"), opts.onClose));
+        card.replaceChildren(el("p", "p-card-name", t("code.05")), done);
+      },
+      (err) => {
+        problem.textContent = err instanceof ApiError && err.status === 0 ? t("live.offline") : t("live.error");
+        problem.hidden = false;
+        send.disabled = false;
+      }
+    );
+  });
+  send.disabled = true;
+  const actions = el("div", "p-actions");
+  actions.append(
+    send,
+    button("p-btn p-btn-quiet", t("pond.37"), () => card.replaceChildren(...before))
+  );
+  card.append(reasons, note.wrap, problem, actions);
+}
+
+// src/client/ui/duck-card.ts
+var BUMP_READ_MS = 520;
+var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function shortDate(created) {
+  const d = new Date(created * 1e3);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
+function openDuckCard(root, view2, duck) {
+  view2.splash(duck.wx, duck.wy);
+  document.querySelector(".p-card")?.remove();
+  document.querySelector(".p-scrim")?.remove();
+  const scrim = el("div", "p-scrim");
+  const panel = el("div", "p-card");
+  const card = el("div", "p-card-body");
+  let dialog = null;
+  const from = document.activeElement;
+  const fromList = from instanceof HTMLElement && from.classList.contains("p-sr-btn");
+  const dismiss = () => {
+    if (dialog) dialog.close();
+    else {
+      panel.remove();
+      scrim.remove();
+    }
+  };
+  scrim.addEventListener("click", dismiss);
+  const THUMB_CSS = 72;
+  const thumb = el("canvas", "p-card-duck");
+  thumb.width = THUMB_CSS * 2;
+  thumb.height = THUMB_CSS * 2;
+  const tctx = thumb.getContext("2d");
+  if (tctx) {
+    tctx.imageSmoothingEnabled = false;
+    drawDuck(tctx, duck, 0, 0, THUMB_CSS * 2 / 24);
+  }
+  const fortune = FORTUNES[duck.fortune] ?? FORTUNES[1];
+  const pill = el("p", "p-card-fortune");
+  pill.append(
+    el("b", "", fortune.jp),
+    el("i", "", "·"),
+    el("span", "", fortune.en)
+  );
+  const provenance = [
+    duck.keeper ? t("live.via", { keeper: duck.keeper }) : "",
+    shortDate(duck.created)
+  ].filter(Boolean);
+  const headText = el("div", "p-card-headtext");
+  headText.append(pill, el("h2", "p-card-name", duck.name || fortune.jp));
+  if (provenance.length) headText.append(el("p", "p-card-via", provenance.join(" · ")));
+  const head = el("div", "p-card-head");
+  head.append(thumb, headText);
+  card.append(head);
+  if (duck.message) card.append(el("p", "p-card-msg", duck.message));
+  const stats = el("p", "p-card-stats");
+  const showStats = (bumps) => {
+    stats.textContent = bumps === 0 ? t("live.bumps.none") : bumps === 1 ? t("live.bumps.one") : t("live.bumps", { n: String(bumps) });
+  };
+  showStats(duck.bumps);
+  card.append(stats);
+  const bumpers = el("div", "p-bumpers");
+  bumpers.hidden = true;
+  card.append(bumpers);
+  void api.bumpers(duck.id).then(
+    (res) => {
+      if (!res.bumpers.length || !panel.isConnected) return;
+      bumpers.append(el("p", "p-field-label", t("pond.28")));
+      const row = el("div", "p-bumprow");
+      for (const b of res.bumpers) {
+        const said = b.count === 1 ? t("live.bumps.one") : t("live.bumps", { n: String(b.count) });
+        const box = button(
+          "p-bumper",
+          "",
+          () => {
+            const now = view2.findBySlug(b.slug);
+            if (now) {
+              dismiss();
+              view2.lookAt(now.id, true);
+              openDuckCard(root, view2, now);
+              return;
+            }
+            location.href = `/d/${encodeURIComponent(b.slug)}`;
+          },
+          t("live.sr.bumper", { name: b.name || b.slug, bumps: said })
+        );
+        box.title = b.name || b.slug;
+        const cv = el("canvas", "");
+        cv.width = GRID2 * 2;
+        cv.height = GRID2 * 2;
+        const c = cv.getContext("2d");
+        if (c) {
+          c.imageSmoothingEnabled = false;
+          drawDuck(c, b, 0, 0, 2);
+        }
+        box.append(cv, el("i", "p-bumper-n", String(b.count)));
+        row.append(box);
+      }
+      bumpers.append(row);
+      const settle = () => {
+        if (!panel.isConnected) return;
+        showStats(bumpsToShow(duck.bumps, res.bumpers));
+        bumpers.hidden = false;
+      };
+      const running = panel.getAnimations?.().filter((a) => a.playState === "running") ?? [];
+      if (running.length) {
+        void Promise.all(running.map((a) => a.finished.catch(() => {
+        }))).then(settle);
+      } else {
+        settle();
+      }
+    },
+    // A card that opens without this row is still a card.
+    () => {
+    }
+  );
+  const actions = el("div", "p-actions");
+  const mine = recallEditKey();
+  if (duck.mine) {
+    const yours = button("p-card-btn", t("code.07"), () => {
+    });
+    yours.disabled = true;
+    actions.append(yours);
+  } else if (mine) {
+    const bump = button("p-btn", t("pond.38").split(" ·")[0], () => {
+      bump.disabled = true;
+      void api.bump(mine, duck.id).then(
+        (res) => {
+          showStats(res.bumps);
+          bump.textContent = "✓";
+          window.setTimeout(() => {
+            if (!panel.isConnected) return;
+            dismiss();
+            if (!view2.bumpDuck(res.from, duck.id)) view2.splash(duck.wx, duck.wy);
+          }, BUMP_READ_MS);
+        },
+        (err) => {
+          const why = err instanceof ApiError && err.status === 409 ? err.message : "";
+          bump.textContent = why === "self" ? t("code.07") : why ? t("live.capped") : t("live.error");
+        }
+      );
+    });
+    actions.append(bump);
+  } else if (!mine) {
+    const needsDuck = button("p-card-btn", t("code.03"), () => {
+    });
+    needsDuck.disabled = true;
+    actions.append(needsDuck);
+  }
+  if (!duck.mine) {
+    actions.append(button("p-card-btn p-card-btn-danger", t("pond.39"), () => {
+      reportSheet(card, duck.id, { onClose: dismiss });
+      panel.focus({ preventScroll: true });
+    }));
+  }
+  card.append(actions);
+  const close = button("p-card-x", "✕", dismiss, t("pond.23"));
+  card.append(close);
+  panel.append(ditherEdge(), card);
+  root.append(scrim, panel);
+  dialog = openDialog(panel, {
+    label: t("live.sr.duck", {
+      name: duck.name || t("live.sr.anon"),
+      fortune: fortuneTitle(duck.fortune)
+    }),
+    onClose: () => {
+      panel.remove();
+      scrim.remove();
+      if (fromList && !from.isConnected) {
+        document.querySelector(`.p-sr-btn[data-duck="${CSS.escape(duck.id)}"]`)?.focus({ preventScroll: true });
+      }
+    }
+  });
+  view2.lookAtAbove(duck.id, window.innerHeight - panel.getBoundingClientRect().top);
+}
+
+// src/client/ui/icons.ts
+var ICONS = {
+  chat: [
+    "...........................",
+    "...........................",
+    "...kkkkkkkkkkkkkkkkkkkkk...",
+    "...kkkkkkkkkkkkkkkkkkkkk...",
+    "...kkkkkkkkkkkkkkkkkkkkk...",
+    "kkk.....................kkk",
+    "kkk.....................kkk",
+    "kkk.....................kkk",
+    "kkk.....................kkk",
+    "kkk.....................kkk",
+    "kkk.....................kkk",
+    "kkk.....................kkk",
+    "kkk.....................kkk",
+    "kkk.....................kkk",
+    "kkk.....................kkk",
+    "kkk.....................kkk",
+    "kkk.....................kkk",
+    "...kkkkkkkkkkkkkkkkkk...kkk",
+    "...kkkkkkkkkkkkkkkkkk...kkk",
+    "...kkkkkkkkkkkkkkkkkk...kkk",
+    ".....................kkkkkk",
+    ".....................kkkkkk",
+    ".....................kkkkkk",
+    "........................kkk",
+    "........................kkk",
+    "........................kkk",
+    "..........................."
+  ],
+  gear: [
+    "............kk............",
+    "............kk............",
+    "..........kk..kk..........",
+    ".....kkk..kk..kk..kkk.....",
+    ".....kkk..kk..kk..kkk.....",
+    "...kk...kk......kk...kk...",
+    "...kk...kk......kk...kk...",
+    "...kk................kk...",
+    ".....kk............kk.....",
+    ".....kk....kkkk....kk.....",
+    "..kkk......kkkk......kkk..",
+    "..kkk....kk....kk....kkk..",
+    "kk.......kk....kk.......kk",
+    "kk.......kk....kk.......kk",
+    "..kkk....kk....kk....kkk..",
+    "..kkk......kkkk......kkk..",
+    ".....kk....kkkk....kk.....",
+    ".....kk............kk.....",
+    "...kk................kk...",
+    "...kk...kk......kk...kk...",
+    "...kk...kk......kk...kk...",
+    ".....kkk..kk..kk..kkk.....",
+    ".....kkk..kk..kk..kkk.....",
+    "..........kk..kk..........",
+    "............kk............",
+    "............kk............"
+  ],
+  home: [
+    "...........................",
+    "...........................",
+    ".............k.............",
+    "............kkk............",
+    "...........kkkkk...........",
+    "..........kkkkkkk..........",
+    ".........kkkkkkkkk.........",
+    "........kkkkkkkkkkk........",
+    ".......kkkkkkkkkkkkk.......",
+    "......kkkkkkkkkkkkkkk......",
+    ".....kkkkkkkkkkkkkkkkk.....",
+    "....kkkkkkkkkkkkkkkkkkk....",
+    "...kkkkkkkkkkkkkkkkkkkkk...",
+    "...........................",
+    "....kkkkkkkkkkkkkkkkkkk....",
+    "....kk...............kk....",
+    "....kk.....kkkkkkk...kk....",
+    "....kk.....kk...kk...kk....",
+    "....kk.....kk...kk...kk....",
+    "....kk.....kk...kk...kk....",
+    "....kk.....kk...kk...kk....",
+    "....kkkkkkkkkkkkkkkkkkk....",
+    "...........................",
+    "...........................",
+    "...........................",
+    "...........................",
+    "..........................."
+  ],
+  /*
+   * ══ IT HAD TO POINT THE OTHER WAY ══
+   * The first drawing put the arrowhead at the TOP, apex up, with the tail
+   * curling away to the right and down. Read at 22px that is "up and
+   * over" — a forward motion — and it was reported as looking like REDO,
+   * by somebody who then described the broken button as the redo button.
+   *
+   * An undo arrow has to point BACK. The head is now a left-pointing
+   * triangle, unmistakable at this size because it is the widest thing in
+   * the glyph, and the shaft runs right, turns down and hooks — the
+   * return-arrow shape, which is the one everybody already knows.
+   */
+  undo: [
+    "...k.....",
+    "..kk.....",
+    ".kkkkkkkk",
+    "..kk....k",
+    "...k....k",
+    "........k",
+    "........k",
+    "......kkk",
+    "........."
+  ],
+  clear: [
+    "..kkkkk..",
+    ".........",
+    "kkkkkkkkk",
+    ".k.....k.",
+    ".k.k.k.k.",
+    ".k.k.k.k.",
+    ".k.k.k.k.",
+    ".kkkkkkk.",
+    "........."
+  ],
+  /*
+   * ══ THE CARD ITSELF ══
+   * Drawn as the object in your hand: a business card in landscape, with
+   * two short rules where a name and a line under it would be. At 22px
+   * the outline is what reads; the two rules are what stop it reading as
+   * a plain rectangle.
+   *
+   * A key was the other candidate and is worse here — the question this
+   * glyph asks is "is this card yours", not "unlock something", and a key
+   * next to a gear at the same size is two pieces of hardware in a row.
+   */
+  card: [
+    "..........................",
+    "..........................",
+    "..........................",
+    "..........................",
+    "..kkkkkkkkkkkkkkkkkkkkkk..",
+    "..kkkkkkkkkkkkkkkkkkkkkk..",
+    "..kkk................kkk..",
+    "..kkk................kkk..",
+    "..kkk................kkk..",
+    "..kkk...kkkkkkkkkk...kkk..",
+    "..kkk...kkkkkkkkkk...kkk..",
+    "..kkk................kkk..",
+    "..kkk................kkk..",
+    "..kkk...kkkkkk.......kkk..",
+    "..kkk...kkkkkk.......kkk..",
+    "..kkk................kkk..",
+    "..kkk................kkk..",
+    "..kkk................kkk..",
+    "..kkkkkkkkkkkkkkkkkkkkkk..",
+    "..kkkkkkkkkkkkkkkkkkkkkk..",
+    "..........................",
+    "..........................",
+    "..........................",
+    "..........................",
+    "..........................",
+    ".........................."
+  ],
+  dice: [
+    "kkkkkkkkk",
+    "k.......k",
+    "k.k...k.k",
+    "k.......k",
+    "k...k...k",
+    "k.......k",
+    "k.k...k.k",
+    "k.......k",
+    "kkkkkkkkk"
+  ]
+};
+function icon(name, css = 24, colour = "currentColor") {
+  const rows = ICONS[name];
+  const n = rows.length;
+  const c = document.createElement("canvas");
+  c.className = "p-icon";
+  c.width = n;
+  c.height = n;
+  c.style.width = `${css}px`;
+  c.style.height = `${css}px`;
+  const ctx = c.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = colour === "currentColor" ? "#0b3d52" : colour;
+  for (let y = 0; y < n; y++) {
+    const row = rows[y];
+    for (let x = 0; x < row.length; x++) {
+      if (row[x] === ".") continue;
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  return c;
+}
+
+// src/client/flows/arrival.ts
+var ARRIVAL_TRIES = 3;
+var ARRIVAL_RETRY_MS = 400;
+var ARRIVAL_DROP_Y = 0.34;
+var ARRIVAL_CLOSE_WAIT_MS = 700;
+var ARRIVAL_CLOSE_GREAT_MS = 850;
+var ARRIVAL_CLOSE_CELL = 8;
+var ARRIVAL_MIN_CELL = 6;
+var ARRIVAL_BLOCK_SHARE = 0.4;
+var ARRIVAL_CLOSE_MS = 900;
+var ARRIVAL_SHEET_MS = 1100;
+var ARRIVAL_SHEET_GREAT_MS = 1500;
+var ARRIVAL_SHEET_REDUCED_MS = 340;
+
+// src/client/engine/orbit.ts
+var STOPS = 24;
+var STEP_MS = 420;
+var TICKS_PER_STOP = 3;
+var SQUASH = 0.74;
+var RADIUS = 0.38;
+var ORBIT_SIZE = 620;
+var ORBIT_CELL = 6;
+var CENTRE_CELL = 10;
+function orbitAt(i, t2, size, of = 4) {
+  const centre = size / 2;
+  const radius = size * RADIUS;
+  const step = Math.floor(t2 / TICKS_PER_STOP) + i * STOPS / Math.max(1, of);
+  const angle = step % STOPS / STOPS * Math.PI * 2;
+  const x = centre + Math.cos(angle) * radius - GRID2 * ORBIT_CELL / 2;
+  const y = centre + Math.sin(angle) * radius * SQUASH - GRID2 * ORBIT_CELL / 2;
+  return {
+    x: Math.round(x / ORBIT_CELL) * ORBIT_CELL,
+    y: Math.round(y / ORBIT_CELL) * ORBIT_CELL,
+    // Going left means facing left. Without this they moonwalk half the way
+    // round, which is the sort of thing you feel before you can name.
+    flip: Math.cos(angle) < 0,
+    // Above the centre line means the name goes above the duck: away from
+    // the middle, where there is nothing to collide with.
+    labelAbove: Math.sin(angle) < 0
+  };
+}
+function drawOrbit(ctx, mine, wavers, t2, size, named = true) {
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, size, size);
+  const fontSize = Math.round(size * 0.042);
+  wavers.forEach((w, i) => {
+    const at = orbitAt(i, t2, size, wavers.length);
+    drawDuck(
+      ctx,
+      {
+        fortune: w.fortune,
+        tint: w.tint,
+        paint: w.paint ? decodePaint(w.paint) : null,
+        stickers: w.stickers ?? null,
+        flip: at.flip
+      },
+      at.x,
+      at.y,
+      ORBIT_CELL
+    );
+    if (!named || !w.name) return;
+    ctx.font = `600 ${fontSize}px ${MONO2}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const width = ctx.measureText(w.name).width;
+    const chipH = fontSize * 1.45;
+    const half2 = width / 2 + fontSize * 0.45;
+    const bx = Math.min(
+      size - half2,
+      Math.max(half2, at.x + GRID2 * ORBIT_CELL / 2)
+    );
+    const by = at.labelAbove ? at.y - fontSize * 0.35 - chipH : at.y + GRID2 * ORBIT_CELL + fontSize * 0.35;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(bx - width / 2 - fontSize * 0.45, by, width + fontSize * 0.9, chipH);
+    ctx.fillStyle = "#0b3d52";
+    ctx.fillText(w.name, bx, by + fontSize * 0.22);
+  });
+  const half = GRID2 * CENTRE_CELL / 2;
+  drawDuck(
+    ctx,
+    {
+      fortune: mine.fortune,
+      tint: mine.tint,
+      paint: mine.paint ? decodePaint(mine.paint) : null,
+      stickers: mine.stickers ?? null
+    },
+    Math.round((size / 2 - half) / CENTRE_CELL) * CENTRE_CELL,
+    Math.round((size / 2 - half) / CENTRE_CELL) * CENTRE_CELL,
+    CENTRE_CELL
+  );
+  ctx.textAlign = "start";
+  ctx.textBaseline = "alphabetic";
+}
+var MONO2 = "'IBM Plex Mono', ui-monospace, monospace";
+
+// src/client/core/slug-limits.ts
+var SLUG_MIN = 3;
+var SLUG_MAX = 32;
+
+// src/client/flows/studio.ts
+var EDIT_CELL = 12;
+var SELECT_INK = "#0b3d52";
+var GRID_INK = "rgba(11, 61, 82, 0.13)";
+function studioScreen(root, opts) {
+  const { state } = opts;
+  root.replaceChildren();
+  const { root: viewRoot, body: wrap2 } = view();
+  const nav2 = nav(
+    { label: t("studio.01"), onClick: opts.onBack },
+    t("studio.02"),
+    opts.forward ? void 0 : { label: t("studio.03"), onClick: opts.onNext }
+  );
+  const canvas = el("canvas", "p-edit");
+  canvas.width = GRID2 * EDIT_CELL;
+  canvas.height = GRID2 * EDIT_CELL;
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", t("studio.04"));
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  const water = createWaterBuffer(GRID2, GRID2);
+  const redraw = () => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawWater(water, 0, false);
+    blitWater(ctx, water, canvas.width, canvas.height);
+    if (tab === "draw") {
+      ctx.strokeStyle = GRID_INK;
+      ctx.lineWidth = 1;
+      for (let i = 1; i < GRID2; i++) {
+        const at = i * EDIT_CELL + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(at, 0);
+        ctx.lineTo(at, canvas.height);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, at);
+        ctx.lineTo(canvas.width, at);
+        ctx.stroke();
+      }
+    }
+    drawDuck(
+      ctx,
+      { fortune: opts.fortune, tint: state.tint, paint: state.paint, stickers: state.stickers },
+      0,
+      0,
+      EDIT_CELL
+    );
+    if (dragging) {
+      const st = dragging;
+      const def = STICKERS[st.id];
+      if (def) {
+        ctx.strokeStyle = SELECT_INK;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(
+          (st.x - def.ax) * EDIT_CELL - 1,
+          (st.y - def.ay) * EDIT_CELL - 1,
+          def.rows[0].length * EDIT_CELL + 2,
+          def.rows.length * EDIT_CELL + 2
+        );
+      }
+    }
+    opts.onChange(state);
+  };
+  let colour = 1;
+  let brush = 1;
+  let erasing = false;
+  let slotFilter = "hat";
+  const cellOf = (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.floor((e.clientX - rect.left) / rect.width * GRID2);
+    const y = Math.floor((e.clientY - rect.top) / rect.height * GRID2);
+    return x < 0 || y < 0 || x >= GRID2 || y >= GRID2 ? null : { x, y };
+  };
+  let painting = false;
+  let dragging = null;
+  const paintAt = (c) => {
+    for (let dy = 0; dy < brush; dy++) {
+      for (let dx = 0; dx < brush; dx++) {
+        const px = c.x + dx;
+        const py = c.y + dy;
+        if (px >= GRID2 || py >= GRID2) continue;
+        state.paint[py * GRID2 + px] = erasing ? 0 : clampPaintValue(colour);
+      }
+    }
+    redraw();
+  };
+  canvas.onpointerdown = (e) => {
+    const c = cellOf(e);
+    if (!c) return;
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    if (tab === "stickers") {
+      const hit2 = stickerAt(state.stickers, c.x, c.y, STICKER_GRAB_SLACK);
+      dragging = hit2 >= 0 ? state.stickers[hit2] : null;
+      if (dragging) {
+        remember();
+        redraw();
+      }
+      return;
+    }
+    if (tab !== "draw") return;
+    remember();
+    painting = true;
+    paintAt(c);
+  };
+  canvas.onpointermove = (e) => {
+    const c = cellOf(e);
+    if (!c) return;
+    if (dragging) {
+      if (!state.stickers.includes(dragging)) {
+        dragging = null;
+        redraw();
+        return;
+      }
+      dragging.x = c.x;
+      dragging.y = c.y;
+      redraw();
+      return;
+    }
+    if (painting) paintAt(c);
+  };
+  const release = () => {
+    painting = false;
+    if (dragging) {
+      dragging = null;
+      redraw();
+    }
+  };
+  canvas.onpointerup = release;
+  canvas.onpointercancel = release;
+  const UNDO_DEPTH = 24;
+  const history2 = [];
+  let undoBtn = null;
+  const syncUtils = () => {
+    if (undoBtn) undoBtn.disabled = history2.length === 0;
+  };
+  const remember = () => {
+    history2.push({
+      paint: state.paint.slice(),
+      // Copied, not referenced: a sticker that is about to be DRAGGED is
+      // the same object the step would be holding, so the snapshot would
+      // follow the finger and undo would restore where it ended up.
+      stickers: state.stickers.map((st) => ({ ...st })),
+      tint: state.tint
+    });
+    if (history2.length > UNDO_DEPTH) history2.shift();
+    syncUtils();
+  };
+  const utils = el("div", "p-utils");
+  const util = (name, label, onClick) => {
+    const b = button("p-icon-btn", "", onClick, label);
+    b.append(icon(name, 22));
+    return b;
+  };
+  utils.append(
+    undoBtn = util("undo", t("studio.05"), () => {
+      const last = history2.pop();
+      if (!last) return;
+      state.paint = last.paint;
+      state.stickers = last.stickers;
+      state.tint = last.tint;
+      redraw();
+      drawPanel();
+      syncUtils();
+    }),
+    util("clear", t("studio.06"), () => {
+      remember();
+      state.paint = new Uint8Array(GRID2 * GRID2);
+      state.stickers = [];
+      redraw();
+      drawPanel();
+    }),
+    util("dice", t("studio.07"), () => {
+      remember();
+      state.tint = Math.floor(Math.random() * TINTS.length);
+      state.stickers = surpriseStickers(opts.fortune);
+      redraw();
+      drawPanel();
+    })
+  );
+  syncUtils();
+  let tab = "colour";
+  const panel = el("div", "p-panel");
+  const tabs = el("div", "p-tabs");
+  const setTab = (next) => {
+    release();
+    tab = next;
+    [...tabs.children].forEach(
+      (c) => c.classList.toggle("on", c.dataset.tab === next)
+    );
+    hint.textContent = next === "stickers" ? t("studio.18") : t("studio.19");
+    redraw();
+    drawPanel();
+  };
+  for (const [key, label] of [
+    ["colour", t("studio.08")],
+    ["stickers", t("studio.09")],
+    ["draw", t("studio.10")]
+  ]) {
+    const b = button("p-tab", label, () => setTab(key));
+    b.dataset.tab = key;
+    tabs.append(b);
+  }
+  function drawPanel() {
+    panel.replaceChildren();
+    if (tab === "colour") return colourPanel();
+    if (tab === "stickers") return stickerPanel();
+    return paintPanel();
+  }
+  function colourPanel() {
+    const swatches = el("div", "p-swatches");
+    TINTS.forEach((colour2, i) => {
+      const b = button("p-swatch", "", () => {
+        remember();
+        state.tint = i;
+        redraw();
+        drawPanel();
+      }, `${t("studio.11")} ${i + 1}`);
+      b.style.background = colour2;
+      b.classList.toggle("on", state.tint === i);
+      swatches.append(b);
+    });
+    panel.append(el("p", "p-mini", t("studio.11")), swatches);
+  }
+  function stickerPanel() {
+    const slots = el("div", "p-slotrow");
+    const grid = el("div", "p-stickers");
+    for (const slot of Object.keys(SLOT_LABELS)) {
+      const b = button("p-slot", SLOT_LABELS[slot], () => {
+        slotFilter = slot;
+        drawPanel();
+      });
+      b.classList.toggle("on", slotFilter === slot);
+      slots.append(b);
+    }
+    for (const [id, def] of Object.entries(STICKERS)) {
+      if (def.slot !== slotFilter) continue;
+      const already = state.stickers.find((s) => s.id === id);
+      const b = button("p-sticker", "", () => {
+        remember();
+        if (already) {
+          state.stickers = state.stickers.filter((s) => s.id !== id);
+        } else {
+          if (state.stickers.length >= MAX_STICKERS) state.stickers.shift();
+          const [ox, oy] = slotOnDuck(SLOT_ORIGIN[def.slot], FORTUNES[opts.fortune]?.key ?? "little");
+          state.stickers.push({ id, x: ox, y: oy });
+        }
+        redraw();
+        drawPanel();
+      }, def.name);
+      b.classList.toggle("on", Boolean(already));
+      const c = el("canvas", "p-sticker-art");
+      const cell = 4;
+      c.width = def.rows[0].length * cell;
+      c.height = def.rows.length * cell;
+      const cc = c.getContext("2d");
+      cc.imageSmoothingEnabled = false;
+      def.rows.forEach((row, y) => {
+        [...row].forEach((ch, x) => {
+          if (ch === ".") return;
+          cc.fillStyle = STICKER_COLOURS[ch] ?? "#2B2B24";
+          cc.fillRect(x * cell, y * cell, cell, cell);
+        });
+      });
+      b.append(c);
+      grid.append(b);
+    }
+    panel.append(slots, grid);
+  }
+  function paintPanel() {
+    const tools = el("div", "p-tools");
+    const brush1 = button("p-chip", t("studio.13"), () => {
+      brush = 1;
+      erasing = false;
+      syncTools();
+    });
+    const brush2 = button("p-chip", t("studio.14"), () => {
+      brush = 2;
+      erasing = false;
+      syncTools();
+    });
+    const erase = button("p-chip", t("studio.15"), () => {
+      erasing = !erasing;
+      syncTools();
+    });
+    const syncTools = () => {
+      brush1.classList.toggle("on", brush === 1 && !erasing);
+      brush2.classList.toggle("on", brush === 2 && !erasing);
+      erase.classList.toggle("on", erasing);
+    };
+    syncTools();
+    tools.append(brush1, brush2, erase);
+    panel.append(el("p", "p-mini", t("studio.12")), tools, el("p", "p-mini", t("studio.16")));
+    const swatches = el("div", "p-swatches");
+    PAINT_COLOURS.forEach((c, i) => {
+      const b = button("p-swatch", "", () => {
+        colour = i + 1;
+        erasing = false;
+        syncTools();
+        drawPanel();
+      }, `${t("studio.16")} ${i + 1}`);
+      b.style.background = c;
+      b.classList.toggle("on", colour === i + 1);
+      swatches.append(b);
+    });
+    panel.append(swatches);
+  }
+  const foot = el("div", "p-foot");
+  const hint = el("p", "p-hint", "");
+  foot.append(
+    el("div", "p-actions").appendChild(button("p-btn", opts.forward ?? t("studio.17"), opts.onNext)).parentElement,
+    hint
+  );
+  const stage = el("div", "p-edit-frame");
+  stage.append(canvas);
+  wrap2.append(nav2, stage, utils, tabs, panel, foot);
+  root.append(viewRoot);
+  setTab("colour");
+  redraw();
+}
+var STICKER_COLOURS = {
+  k: "#2B2B24",
+  w: "#FFFFFF",
+  r: "#FF4B4B",
+  y: "#FFCA00",
+  b: "#3FB5D8",
+  g: "#5AD08A",
+  p: "#FF6FA5",
+  o: "#FF8953",
+  n: "#8B5E34",
+  s: "#C9D6DC"
+};
+var SLOT_CHANCE = 0.55;
+function surpriseStickers(fortune) {
+  const key = FORTUNES[fortune]?.key ?? "little";
+  const bySlot = /* @__PURE__ */ new Map();
+  for (const [id, def] of Object.entries(STICKERS)) {
+    bySlot.set(def.slot, [...bySlot.get(def.slot) ?? [], id]);
+  }
+  const picked = [];
+  for (const [slot, ids] of bySlot) {
+    if (Math.random() >= SLOT_CHANCE) continue;
+    if (picked.length >= MAX_STICKERS) break;
+    const id = ids[Math.floor(Math.random() * ids.length)];
+    const [x, y] = slotOnDuck(SLOT_ORIGIN[slot], key);
+    picked.push({ id, x, y });
+  }
+  return picked;
+}
+function toPayload(state) {
+  const painted = state.paint.some((v) => v !== 0);
+  return {
+    tint: state.tint,
+    stickers: state.stickers,
+    // Empty means empty. Sending 384 characters of zeros would store a
+    // blank layer on every duck that never used the brush.
+    paint: painted ? encodePaint(state.paint) : ""
+  };
+}
+
+// src/client/flows/mine.ts
+var MOUNT_GRACE_TICKS = 24;
+function since(created) {
+  const days = Math.floor((Date.now() / 1e3 - created) / 86400);
+  if (days <= 0) return t("live.today");
+  if (days === 1) return t("live.day");
+  return t("live.days", { n: String(days) });
+}
+function mineScreen(opts) {
+  const { root, editKey } = opts;
+  const loading = () => screen(root, () => {
+    root.replaceChildren();
+    root.append(el("div", "p-screen p-centre").appendChild(el("p", "p-body", t("live.loading"))).parentElement);
+  });
+  loading();
+  const load = async () => {
+    let duck;
+    try {
+      const res = await api.mine(editKey);
+      duck = res.duck;
+    } catch (err) {
+      const dead = saysNoSuchDuck(err);
+      if (dead) forgetEditKey(editKey);
+      return screen(root, () => {
+        root.replaceChildren();
+        const { root: sheetRoot, body: wrap2 } = sheet(true);
+        wrap2.append(
+          el("p", "p-title", t(dead ? "live.nolink" : "live.mine.offline")),
+          el("p", "p-body", t(dead ? "live.nolink.body" : "live.mine.offline.body"))
+        );
+        if (dead) {
+          wrap2.append(button("p-btn", t("mine.05"), opts.onPond));
+        } else {
+          const actions = el("div", "p-actions");
+          actions.append(
+            button("p-btn", t("live.retry"), () => {
+              loading();
+              void load();
+            }),
+            button("p-btn p-btn-quiet", t("mine.05"), opts.onPond)
+          );
+          wrap2.append(actions);
+        }
+        root.append(sheetRoot);
+      });
+    }
+    view2(duck);
+  };
+  void load();
+  function preview(duck, size = 5) {
+    const c = el("canvas", "p-preview");
+    c.width = GRID2 * size;
+    c.height = GRID2 * size;
+    const ctx = c.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    drawDuck(
+      ctx,
+      {
+        fortune: duck.fortune,
+        tint: duck.tint,
+        paint: decodePaint(duck.paint),
+        stickers: duck.stickers
+      },
+      0,
+      0,
+      size
+    );
+    return c;
+  }
+  function view2(duck) {
+    screen(root, () => {
+      root.replaceChildren();
+      const { root: viewRoot, body: wrap2 } = view();
+      wrap2.classList.add("p-mine-view");
+      const status = el("p", "p-note p-save-note", "");
+      function doSave() {
+        status.textContent = "";
+        const tidy = slug.trim().toLowerCase();
+        const renamed = tidy && tidy !== duck.slug ? api.rename(editKey, tidy).then((res) => {
+          duck.slug = res.slug;
+        }) : Promise.resolve();
+        void renamed.then(saveTheRest, (err) => {
+          status.textContent = err instanceof ApiError && err.status === 409 ? t("manage.13") : t("live.error");
+        });
+      }
+      wrap2.append(
+        nav(
+          // A SHORT label. "Back to the pond" in the corner is wide enough
+          // to shove the title off centre.
+          { label: t("studio.01"), onClick: opts.onPond },
+          t("mine.02"),
+          // Short here too, for the same reason: "Save changes" is the
+          // sentence a full-width button has room for, and this is not one.
+          { label: t("manage.20"), onClick: () => doSave() }
+        ),
+        status
+      );
+      const header = el("div", "p-mine-head");
+      const stage = el("div", "p-orbit p-orbit-compact");
+      const ring = el("canvas", "p-orbit-art");
+      ring.width = ORBIT_SIZE;
+      ring.height = ORBIT_SIZE;
+      ring.setAttribute("role", "img");
+      ring.setAttribute("aria-label", t("mine.01"));
+      stage.append(ring);
+      const bumps = duck.bumps === 1 ? t("live.bumps.one") : t("live.bumps", { n: String(duck.bumps) });
+      const stats = el("p", "p-orbit-who", `${since(duck.created)} · ${bumps}`);
+      header.append(stage, stats);
+      wrap2.append(header);
+      startOrbit(ring, stats, duck);
+      let name = duck.name;
+      let message = duck.message;
+      const nameField = field({
+        label: t("sign.03"),
+        placeholder: t("sign.04"),
+        max: 18,
+        value: name,
+        onInput: (v) => {
+          name = v;
+        }
+      });
+      const messageField = field({
+        label: t("sign.06"),
+        placeholder: t("sign.07"),
+        max: 90,
+        value: message,
+        multiline: true,
+        onInput: (v) => {
+          message = v;
+        }
+      });
+      let slug = duck.slug;
+      const slugHint = el("p", "p-hint p-hint-inline", "");
+      const slugField = field({
+        label: t("manage.10"),
+        placeholder: t("manage.11"),
+        max: SLUG_MAX,
+        value: duck.slug,
+        onInput: (v) => {
+          slug = v;
+          void checkSlug(v);
+        }
+      });
+      slugField.wrap.append(slugHint);
+      let checking = 0;
+      async function checkSlug(value) {
+        const mine = ++checking;
+        const tidy = value.trim().toLowerCase();
+        if (tidy === duck.slug) {
+          slugHint.textContent = "";
+          return;
+        }
+        if (tidy.length < SLUG_MIN) {
+          slugHint.textContent = t("manage.14");
+          slugHint.classList.remove("p-hint-good");
+          return;
+        }
+        try {
+          const res = await api.slugFree(tidy);
+          if (mine !== checking) return;
+          slugHint.textContent = res.ok ? t("manage.12") : t("manage.13");
+          slugHint.classList.toggle("p-hint-good", res.ok);
+        } catch {
+          if (mine === checking) slugHint.textContent = "";
+        }
+      }
+      let contact = "";
+      const contactField = field({
+        label: t("contact.04"),
+        placeholder: t("contact.05"),
+        max: 120,
+        value: "",
+        onInput: (v) => {
+          contact = v;
+        }
+      });
+      const contactNote = el("p", "p-hint-block p-hint-tight", t("manage.19"));
+      const takeBack = button("p-linkish", t("manage.23"), () => {
+        takeBack.disabled = true;
+        void api.withdrawContact(editKey).then(
+          () => {
+            contactNote.textContent = t("manage.17");
+            takeBack.remove();
+          },
+          () => {
+            contactNote.textContent = t("live.error");
+            takeBack.disabled = false;
+          }
+        );
+      });
+      const contactFoot = el("div", "p-contact-foot");
+      contactFoot.append(contactNote, takeBack);
+      contactField.wrap.append(contactFoot);
+      const linkRow = el("div", "p-linkrow");
+      const linkText = el("span", "p-linkrow-url", `${location.origin}/e/${editKey}`);
+      const copy = button("p-chip", t("manage.21"), () => {
+        void copyText(`${location.origin}/e/${editKey}`).then((ok) => {
+          if (!ok) return;
+          copy.textContent = t("manage.22");
+          window.setTimeout(() => {
+            copy.textContent = t("manage.21");
+          }, 1400);
+        });
+      });
+      linkRow.append(el("span", "p-field-label", t("manage.05")), linkText, copy);
+      wrap2.append(nameField.wrap, messageField.wrap, slugField.wrap, contactField.wrap, linkRow);
+      const saveTheRest = () => {
+        if (contact.trim()) {
+          void api.setContact(editKey, contact.trim()).then(
+            () => {
+              contact = "";
+              contactField.input.value = "";
+            },
+            () => {
+              status.textContent = t("live.error");
+            }
+          );
+        }
+        void api.update(editKey, {
+          tint: duck.tint,
+          stickers: duck.stickers,
+          paint: duck.paint,
+          name,
+          message
+        }).then(
+          () => {
+            duck.name = name;
+            duck.message = message;
+            status.textContent = t("live.saved");
+          },
+          (err) => {
+            status.textContent = err instanceof ApiError && err.status === 0 ? t("live.offline") : t("live.error");
+          }
+        );
+      };
+      wrap2.append(spacer());
+      const actions = el("div", "p-actions");
+      actions.append(button("p-btn p-btn-quiet", t("mine.06"), () => redecorate(duck)));
+      wrap2.append(actions);
+      const card = el("div", "p-cardrow");
+      card.hidden = true;
+      wrap2.append(card);
+      void fetch(`/api/keeper?editKey=${encodeURIComponent(editKey)}`, {
+        credentials: "same-origin"
+      }).then(
+        async (res) => {
+          if (!res.ok || !card.isConnected) return;
+          const state = await res.json();
+          card.hidden = false;
+          const who = state.keeper ? t("live.keeper.hint", { keeper: state.keeper }) : t("keeper.06");
+          card.append(
+            el("span", "p-field-label", t("keeper.22")),
+            el("p", "p-hint-block", who),
+            button("p-btn p-btn-quiet", t("keeper.23"), () => {
+              cardSetup({
+                root,
+                compact: true,
+                editKey,
+                onDone: () => mineScreen(opts)
+              });
+            }),
+            handOnButton()
+          );
+        },
+        // Not keeping a card is the ordinary case, and a failed question
+        // about it should look exactly like the answer "no".
+        () => {
+        }
+      );
+      function handOnButton() {
+        const box = el("div", "p-danger");
+        const start = button("p-btn p-btn-danger", t("keeper.25"), () => {
+          box.replaceChildren(
+            el("p", "p-note", t("keeper.26")),
+            button("p-btn p-btn-danger", t("keeper.27"), () => {
+              void api.keeperEnd(editKey).then(
+                () => mineScreen(opts),
+                () => box.append(el("p", "p-note", t("live.error")))
+              );
+            }),
+            button("p-btn p-btn-quiet", t("keeper.28"), () => box.replaceChildren(start))
+          );
+        });
+        box.append(start);
+        return box;
+      }
+      const danger = el("div", "p-danger");
+      const remove = button("p-btn p-btn-danger", t("manage.09"), () => {
+        danger.replaceChildren(
+          el("p", "p-body", t("live.remove.sure")),
+          el("p", "p-note", t("manage.07"))
+        );
+        const confirm = el("div", "p-actions");
+        confirm.append(
+          button("p-btn p-btn-danger", t("live.remove.yes"), () => {
+            void api.remove(editKey).then(
+              () => {
+                clearDraft();
+                forgetEditKey(editKey);
+                gone();
+              },
+              () => {
+                danger.replaceChildren(el("p", "p-note", t("live.error")));
+              }
+            );
+          }),
+          button("p-btn p-btn-quiet", t("pond.37"), () => view2(duck))
+        );
+        danger.append(confirm);
+      });
+      danger.append(remove);
+      wrap2.append(danger);
+      root.append(viewRoot);
+    });
+  }
+  function startOrbit(canvas, stats, duck) {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    let wavers = [];
+    let tick = 0;
+    let mounted = false;
+    let waited = 0;
+    const paint = () => {
+      if (!canvas.isConnected) {
+        if (mounted || ++waited > MOUNT_GRACE_TICKS) window.clearInterval(timer);
+        return;
+      }
+      mounted = true;
+      drawOrbit(ctx, duck, wavers, tick++, ORBIT_SIZE, false);
+    };
+    const timer = window.setInterval(paint, STEP_MS);
+    paint();
+    void api.bumpers(duck.id).then(
+      (res) => {
+        if (!canvas.isConnected || !res.bumpers.length) return;
+        wavers = res.bumpers;
+        const names = res.bumpers.map((b) => b.name).filter(Boolean);
+        if (names.length) {
+          stats.textContent = `${since(duck.created)} · ${t("mine.04", { names: nameList(names) })}`;
+        }
+        paint();
+      },
+      // A screen that shows your duck is still a screen worth having.
+      () => {
+      }
+    );
+  }
+  function nameList(names) {
+    try {
+      return new Intl.ListFormat(document.documentElement.lang || "en", {
+        style: "long",
+        type: "conjunction"
+      }).format(names);
+    } catch {
+      return names.join(", ");
+    }
+  }
+  function redecorate(duck) {
+    const state = {
+      tint: duck.tint,
+      stickers: duck.stickers.map((st) => ({ ...st })),
+      paint: decodePaint(duck.paint)
+    };
+    studioScreen(root, {
+      fortune: duck.fortune,
+      state,
+      // Not "Skip" and not "Next": this duck is already in the pond, so
+      // the only thing forward means here is keeping what you changed.
+      forward: t("manage.08"),
+      onChange: () => {
+      },
+      onBack: () => view2(duck),
+      onNext: () => {
+        const { tint, stickers, paint } = toPayload(state);
+        void api.update(editKey, { tint, stickers, paint, name: duck.name, message: duck.message }).then(
+          () => {
+            duck.tint = tint;
+            duck.stickers = stickers;
+            duck.paint = paint;
+            view2(duck);
+          },
+          () => {
+            const note = el("p", "p-note", t("live.error"));
+            root.querySelector(".p-screen")?.append(note);
+          }
+        );
+      }
+    });
+  }
+  function gone() {
+    screen(root, () => {
+      root.replaceChildren();
+      const { root: sheetRoot, body: wrap2 } = sheet(true);
+      wrap2.append(
+        el("h2", "p-title", t("live.removed")),
+        el("p", "p-body", t("live.removed.body")),
+        button("p-btn", t("mine.05"), opts.onPond)
+      );
+      root.append(sheetRoot);
+    });
+  }
+}
+
+// src/client/flows/release-failure.ts
+function duckIn(data) {
+  const duck = data?.duck;
+  if (!duck) return null;
+  const { id, slug, editKey } = duck;
+  return typeof id === "string" && typeof slug === "string" && typeof editKey === "string" ? { id, slug, editKey } : null;
+}
+function classifyReleaseError(err) {
+  if (!(err instanceof ApiError)) return { kind: "error" };
+  if (err.status === 0) return { kind: "offline" };
+  if (err.status === 401) return { kind: "expired" };
+  if (err.status === 409) {
+    const duck = duckIn(err.data);
+    if (duck) return { kind: "made", duck };
+    return err.message === "already released" ? { kind: "spent" } : { kind: "expired" };
+  }
+  return { kind: "error" };
+}
+function failureView(kind) {
+  switch (kind) {
+    case "expired":
+      return { title: "live.expired", body: "live.expired.body", action: "pond" };
+    case "spent":
+      return { title: "live.spent", body: "live.spent.body", action: "pond" };
+    case "offline":
+      return { title: "live.offline", body: "live.offline.body", action: "retry" };
+    case "error":
+      return { title: "live.error", body: "live.error.body", action: "retry" };
+  }
+}
+
+// src/client/flows/release-flow.ts
+function blankDraft() {
+  return {
+    studio: { tint: 0, stickers: [], paint: new Uint8Array(GRID2 * GRID2) },
+    name: "",
+    message: "",
+    contact: "",
+    // The narrowest scope, which is the only one the screen promises.
+    scope: "david"
+  };
+}
+function restore() {
+  const d = blankDraft();
+  const saved = loadDraft();
+  if (!saved) return d;
+  d.studio.tint = saved.tint ?? 0;
+  d.studio.stickers = saved.stickers ?? [];
+  d.studio.paint = decodePaint(saved.paint);
+  d.name = saved.name ?? "";
+  d.message = saved.message ?? "";
+  d.contact = saved.contact ?? "";
+  d.scope = saved.scope ?? "david";
+  return d;
+}
+function releaseFlow(opts) {
+  const { root } = opts;
+  const draft = restore();
+  const persist = () => {
+    const { tint, stickers, paint } = toPayload(draft.studio);
+    saveDraft({
+      tint,
+      stickers,
+      paint,
+      name: draft.name,
+      message: draft.message,
+      contact: draft.contact,
+      scope: draft.scope
+    });
+  };
+  function preview(size = 5) {
+    const c = el("canvas", "p-preview");
+    c.width = GRID2 * size;
+    c.height = GRID2 * size;
+    const ctx = c.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    drawDuck(
+      ctx,
+      {
+        fortune: opts.fortune,
+        tint: draft.studio.tint,
+        paint: draft.studio.paint,
+        stickers: draft.studio.stickers
+      },
+      0,
+      0,
+      size
+    );
+    return c;
+  }
+  function arrivalBody() {
+    root.replaceChildren();
+    const { root: sheetRoot, body: wrap2 } = sheet(true);
+    wrap2.append(
+      el("p", "p-eyebrow", t("arrival.01")),
+      el("h1", "p-title p-fortune-title", fortuneTitle(opts.fortune)),
+      el("p", "p-body", t("arrival.03"))
+    );
+    const actions = el("div", "p-actions");
+    actions.append(
+      button("p-btn", t("arrival.04"), () => {
+        endArrival();
+        studio();
+      }),
+      // The escape hatch matters: someone who just wants to look must not
+      // have to make a duck first.
+      button("p-btn p-btn-quiet", t("arrival.05"), () => {
+        endArrival();
+        opts.onBrowse();
+      })
+    );
+    wrap2.append(actions);
+    sheetRoot.classList.add("p-waiting");
+    root.append(sheetRoot);
+    endArrival = opts.playArrival(opts.fortune, draft.studio.tint, sheetRoot, () => {
+      sheetRoot.classList.remove("p-waiting");
+      const heading = sheetRoot.querySelector("h2, .p-title");
+      if (heading) {
+        heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+      }
+    });
+  }
+  let endArrival = () => {
+  };
+  function studio() {
+    studioScreen(root, {
+      fortune: opts.fortune,
+      state: draft.studio,
+      onChange: persist,
+      onNext: sign,
+      onBack: arrival2
+    });
+  }
+  function signBody() {
+    root.replaceChildren();
+    const { root: viewRoot, body: wrap2 } = view();
+    wrap2.append(nav({ label: t("studio.01"), onClick: studio }, t("sign.01")));
+    wrap2.append(preview(6), el("h2", "p-title", t("sign.02")));
+    const name = field({
+      label: t("sign.03"),
+      placeholder: t("sign.04"),
+      max: 18,
+      value: draft.name,
+      onInput: (v) => {
+        draft.name = v;
+        persist();
+      }
+    });
+    const message = field({
+      label: t("sign.06"),
+      placeholder: t("sign.07"),
+      max: 90,
+      value: draft.message,
+      multiline: true,
+      onInput: (v) => {
+        draft.message = v;
+        persist();
+      }
+    });
+    wrap2.append(name.wrap, message.wrap);
+    wrap2.append(el("p", "p-note", t("sign.08")));
+    wrap2.append(spacer());
+    wrap2.append(
+      el("div", "p-actions").appendChild(button("p-btn", t("sign.09"), contact)).parentElement
+    );
+    root.append(viewRoot);
+  }
+  function contactBody() {
+    root.replaceChildren();
+    const { root: viewRoot, body: wrap2 } = view();
+    wrap2.append(nav({ label: t("studio.01"), onClick: sign }, t("contact.01")));
+    wrap2.append(
+      el("h2", "p-title", t("contact.02")),
+      el("p", "p-body", t("contact.03"))
+    );
+    const scopes = el("div", "p-scopes");
+    const scopeLabel = el("p", "p-field-label", SCOPE_STRINGS["scope.01"]);
+    const options = [["david", t("scope.02")]];
+    if (opts.keeper) {
+      options.push(["keeper", t("scope.03", { keeper: opts.keeper })]);
+      options.push(["keeper_and_david", t("scope.04", { keeper: opts.keeper })]);
+    }
+    const choosable = options.length > 1;
+    if (!choosable && draft.scope !== "david") {
+      draft.scope = "david";
+      persist();
+    }
+    const syncScope = () => {
+      const given = draft.contact.trim().length > 0 && choosable;
+      scopeLabel.hidden = !given;
+      scopes.hidden = !given;
+      scopeButtons.forEach((b, i) => b.classList.toggle("on", options[i][0] === draft.scope));
+    };
+    const scopeButtons = options.map(
+      ([value, label]) => button("p-chip", label, () => {
+        draft.scope = value;
+        persist();
+        syncScope();
+      })
+    );
+    scopeButtons.forEach((b) => scopes.append(b));
+    const input = field({
+      label: t("contact.04"),
+      placeholder: t("contact.05"),
+      max: 120,
+      value: draft.contact,
+      onInput: (v) => {
+        draft.contact = v;
+        persist();
+        syncScope();
+      }
+    });
+    const postcard = el("p", "p-postcard");
+    const stamp = el("span", "p-postcard-stamp", "💌");
+    stamp.setAttribute("aria-hidden", "true");
+    postcard.append(stamp, document.createTextNode(t("contact.09")));
+    wrap2.append(input.wrap, scopeLabel, scopes, postcard, el("p", "p-note", t("contact.06")));
+    syncScope();
+    const actions = el("div", "p-actions");
+    actions.append(button("p-btn", t("contact.07"), () => void release()));
+    wrap2.append(spacer(), actions);
+    root.append(viewRoot);
+    syncScope();
+  }
+  async function release() {
+    root.replaceChildren();
+    const { root: sheetRoot, body: wrap2 } = sheet(true);
+    const status = el("p", "p-body", t("pond.14"));
+    wrap2.append(preview(6), status);
+    root.append(sheetRoot);
+    const { tint, stickers, paint } = toPayload(draft.studio);
+    const contactValue = draft.contact.trim();
+    const landed = (made) => {
+      rememberEditKey(made.editKey);
+      clearDraft();
+      keep(made);
+      opts.onReleased(made);
+    };
+    try {
+      landed(await api.release({
+        tint,
+        stickers,
+        paint,
+        name: draft.name,
+        message: draft.message,
+        ...contactValue ? { contact: contactValue, scope: draft.scope } : {}
+      }));
+    } catch (err) {
+      const failure = classifyReleaseError(err);
+      if (failure.kind === "made") {
+        landed(failure.duck);
+        return;
+      }
+      const say = failureView(failure.kind);
+      status.textContent = t(say.title);
+      wrap2.append(
+        el("p", "p-body", t(say.body)),
+        el("div", "p-actions").appendChild(
+          say.action === "retry" ? button("p-btn", t("contact.07"), () => void release()) : button("p-btn", t("mine.05"), opts.onBrowse)
+        ).parentElement
+      );
+    }
+  }
+  function keepBody(made) {
+    root.replaceChildren();
+    const url = `${location.origin}/e/${made.editKey}`;
+    const { root: sheetRoot, body: wrap2 } = sheet();
+    wrap2.append(
+      el("p", "p-eyebrow", t("pond.14")),
+      el("h2", "p-title", t("pond.15")),
+      el("p", "p-body", t("pond.16"))
+    );
+    const link = field({
+      label: t("pond.17"),
+      placeholder: "",
+      max: 200,
+      value: url,
+      readonly: true
+    });
+    const input = link.input;
+    input.classList.add("p-link");
+    const actions = el("div", "p-actions-row");
+    const copy = button("p-btn p-btn-quiet", t("pond.19"), () => {
+      void copyText(url).then((ok) => {
+        if (ok) {
+          copy.textContent = t("pond.40");
+          return;
+        }
+        input.focus();
+        input.select();
+      });
+    });
+    const sms = el("a", "p-btn p-btn-quiet", t("pond.20"));
+    sms.href = `sms:?&body=${encodeURIComponent(t("pond.42", { url }))}`;
+    const mail = el("a", "p-btn p-btn-quiet", t("pond.21"));
+    mail.href = `mailto:?subject=${encodeURIComponent(t("pond.43"))}&body=${encodeURIComponent(t("pond.44", { url }))}`;
+    actions.append(copy, sms, mail);
+    wrap2.append(link.wrap, actions);
+    wrap2.append(
+      el("div", "p-actions").appendChild(
+        button("p-btn", t("pond.22"), () => opts.onDone(made))
+      ).parentElement
+    );
+    root.append(sheetRoot);
+  }
+  function arrival2() {
+    screen(root, arrivalBody);
+  }
+  function sign() {
+    screen(root, signBody);
+  }
+  function contact() {
+    screen(root, contactBody);
+  }
+  function keep(made) {
+    screen(root, () => keepBody(made));
+  }
+  const started = draft.name || draft.message || draft.studio.stickers.length || draft.studio.tint !== 0 || draft.studio.paint.some((v) => v !== 0);
+  if (started) studio();
+  else arrival2();
+}
+
+// src/client/flows/pond-screen.ts
 var teardown = null;
-async function pondScreen(bootstrap) {
+async function pondScreen(root, bootstrap) {
   teardown?.();
   root.replaceChildren();
-  const stage = el2("div", "p-stage");
-  const canvas = el2("canvas", "p-canvas");
+  const stage = el("div", "p-stage");
+  const canvas = el("canvas", "p-canvas");
   stage.append(canvas);
-  const srList = el2("ul", "p-sr");
+  const srList = el("ul", "p-sr");
   srList.setAttribute("aria-label", t("pond.13"));
   srList.setAttribute("role", "list");
   canvas.setAttribute("aria-hidden", "true");
   stage.append(srList);
-  const hud = el2("div", "p-hud");
-  const count = el2("button", "p-count");
+  const hud = el("div", "p-hud");
+  const count = el("button", "p-count");
   count.type = "button";
   count.setAttribute("aria-label", t("pond.13"));
-  const mark = el2("a", "p-mark", t("pond.41"));
+  const mark = el("a", "p-mark", t("pond.41"));
   mark.href = "https://www.davidyang.work";
   mark.target = "_blank";
   mark.rel = "noopener noreferrer";
   mark.setAttribute("aria-label", t("pond.02"));
   hud.append(count, mark);
-  const cta = el2("div", "p-cta");
-  const wordmark = el2("p", "p-wordmark", "ducky.davidyang.work");
-  const overlay = el2("div", "p-overlay");
+  const cta = el("div", "p-cta");
+  const wordmark = el("p", "p-wordmark", "ducky.davidyang.work");
+  const overlay = el("div", "p-overlay");
   const gateSrList = () => {
     srList.hidden = overlay.children.length > 0;
   };
@@ -5776,11 +5947,11 @@ async function pondScreen(bootstrap) {
   gateSrList();
   const SAY_MAX_CHARS = 60;
   const SAY_GAP = 6;
-  const says = el2("div", "p-says");
+  const says = el("div", "p-says");
   says.setAttribute("aria-live", "polite");
   const view2 = new PondView({
     canvas,
-    onTapDuck: (d) => openDuckCard(view2, d),
+    onTapDuck: (d) => openDuckCard(root, view2, d),
     /*
      * The pond has already shown the steam; this tells the server, which
      * credits whoever got there first. A failure changes nothing on
@@ -5831,7 +6002,7 @@ async function pondScreen(bootstrap) {
       live.add(d.id);
       let node = bubbles.get(d.id);
       if (!node) {
-        node = el2("p", "p-say");
+        node = el("p", "p-say");
         bubbles.set(d.id, node);
         says.append(node);
       }
@@ -5844,9 +6015,9 @@ async function pondScreen(bootstrap) {
     }
     positionSays();
   }
-  const zoom = el2("div", "p-zoom");
+  const zoom = el("div", "p-zoom");
   const zoomBtn = (label, aria, dir) => {
-    const b = el2("button", "p-icon-btn", label);
+    const b = el("button", "p-icon-btn", label);
     b.type = "button";
     b.setAttribute("aria-label", aria);
     b.addEventListener("click", () => {
@@ -5875,7 +6046,7 @@ async function pondScreen(bootstrap) {
   const zoomPoll = window.setInterval(syncZoom, 500);
   let ducks = [];
   let calling = null;
-  const sheet2 = el2("div", "p-sheet");
+  const sheet2 = el("div", "p-sheet");
   sheet2.hidden = true;
   const syncCount = () => {
     if (calling === null) {
@@ -5885,9 +6056,9 @@ async function pondScreen(bootstrap) {
     const n = ducks.filter((d) => d.keeper === calling).length;
     count.textContent = t("live.count.of", { n: String(n), total: String(ducks.length) });
   };
-  const whistle = el2("div", "p-whistle");
+  const whistle = el("div", "p-whistle");
   whistle.hidden = true;
-  const whistleWho = el2("span", "p-whistle-who", "");
+  const whistleWho = el("span", "p-whistle-who", "");
   whistle.append(
     whistleWho,
     button("p-whistle-x", "✕", () => call(null), t("pond.03"))
@@ -5904,7 +6075,7 @@ async function pondScreen(bootstrap) {
   };
   const openGather = () => {
     sheet2.replaceChildren();
-    sheet2.append(el2("p", "p-field-label", t("pond.04")));
+    sheet2.append(el("p", "p-field-label", t("pond.04")));
     const byKeeper = /* @__PURE__ */ new Map();
     for (const d of ducks) {
       if (d.keeper) byKeeper.set(d.keeper, (byKeeper.get(d.keeper) ?? 0) + 1);
@@ -5913,20 +6084,20 @@ async function pondScreen(bootstrap) {
       { key: null, label: t("live.everyone"), count: ducks.length },
       ...[...byKeeper.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ key: k, label: t("live.whistling", { keeper: k }), count: n }))
     ];
-    const list = el2("div", "p-glist");
+    const list = el("div", "p-glist");
     for (const row of rows) {
       const b = button("p-grow", "", () => call(row.key));
-      b.append(row.label, el2("i", "p-grow-n", String(row.count)));
+      b.append(row.label, el("i", "p-grow-n", String(row.count)));
       b.setAttribute("aria-pressed", String(calling === row.key));
       b.classList.toggle("on", calling === row.key);
       list.append(b);
     }
     sheet2.append(list);
-    if (byKeeper.size === 0) sheet2.append(el2("p", "p-note", t("live.nokeepers")));
+    if (byKeeper.size === 0) sheet2.append(el("p", "p-note", t("live.nokeepers")));
     sheet2.hidden = false;
     root.append(scrim);
   };
-  const scrim = el2("div", "p-scrim");
+  const scrim = el("div", "p-scrim");
   scrim.addEventListener("click", () => {
     sheet2.hidden = true;
     scrim.remove();
@@ -5983,7 +6154,7 @@ async function pondScreen(bootstrap) {
   }
   function closeCell(coveredCss2) {
     const water = Math.max(0, view2.stageHeight() - coveredCss2);
-    const BLOCK_CELLS = GRID + -TAG.Y;
+    const BLOCK_CELLS = GRID2 + -TAG.Y;
     const blockCss = BLOCK_CELLS * 1 / view2.pxPerCss();
     for (const cell of [ARRIVAL_CLOSE_CELL, 6, 4, 3, 2]) {
       if (cell < ARRIVAL_MIN_CELL) break;
@@ -6034,12 +6205,12 @@ async function pondScreen(bootstrap) {
     for (const duck of ducks) {
       const who = duck.name || t("live.sr.anon");
       const label = Boolean(duck.fire) ? t("live.sr.burning", { name: who }) : t("live.sr.duck", { name: who, fortune: fortuneTitle(duck.fortune) });
-      const item = el2("li", "");
+      const item = el("li", "");
       const open = button("p-sr-btn", label, () => {
         const placed = view2.find(duck.id);
         if (!placed) return;
         view2.lookAt(duck.id, true);
-        openDuckCard(view2, placed);
+        openDuckCard(root, view2, placed);
       });
       open.dataset.duck = duck.id;
       item.append(open);
@@ -6154,7 +6325,7 @@ async function pondScreen(bootstrap) {
     const mine = hasDuck();
     if (session2.active && !session2.spent) {
       const resuming = loadDraft() !== null;
-      const go = el2(
+      const go = el(
         "button",
         "p-btn p-btn-quiet",
         resuming ? t("code.02") : t("arrival.04")
@@ -6166,7 +6337,7 @@ async function pondScreen(bootstrap) {
       return;
     }
     if (!mine) {
-      const hint = el2("button", "p-btn p-btn-quiet", t("code.06"));
+      const hint = el("button", "p-btn p-btn-quiet", t("code.06"));
       hint.type = "button";
       hint.disabled = true;
       cta.append(hint);
@@ -6240,7 +6411,7 @@ async function pondScreen(bootstrap) {
   }
   function sayButton() {
     const b = button("p-glyph", "", () => openSay(), t("say.01"));
-    const quiet = el2("span", "p-sr-text");
+    const quiet = el("span", "p-sr-text");
     quiet.id = `say-quiet-${Math.random().toString(36).slice(2, 8)}`;
     const tick = () => {
       const left = quietFor();
@@ -6249,7 +6420,7 @@ async function pondScreen(bootstrap) {
       if (left > 0) {
         const mm = Math.floor(left / 60);
         const ss = String(left % 60).padStart(2, "0");
-        const count2 = el2("span", "p-glyph-count", `${mm}:${ss}`);
+        const count2 = el("span", "p-glyph-count", `${mm}:${ss}`);
         count2.setAttribute("aria-hidden", "true");
         b.replaceChildren(count2, quiet);
         quiet.textContent = t("live.say.wait", { time: `${mm}:${ss}` });
@@ -6294,10 +6465,10 @@ async function pondScreen(bootstrap) {
     let dialog = null;
     const close = () => dialog?.close();
     wrap2.append(
-      el2("h2", "p-title", t("say.02")),
-      el2("p", "p-body", t("say.03"))
+      el("h2", "p-title", t("say.02")),
+      el("p", "p-body", t("say.03"))
     );
-    const note = el2("p", "p-note", "");
+    const note = el("p", "p-note", "");
     note.hidden = true;
     const input = field({
       label: "",
@@ -6330,7 +6501,7 @@ async function pondScreen(bootstrap) {
         }
       );
     });
-    const actions = el2("div", "p-actions");
+    const actions = el("div", "p-actions");
     actions.append(send, button("p-btn p-btn-quiet", t("say.06"), close));
     wrap2.append(input.wrap, note, actions);
     overlay.replaceChildren(sheetRoot);
@@ -6363,198 +6534,17 @@ async function pondScreen(bootstrap) {
       if (session?.active && !session.spent && loadDraft() === null) {
         beginRelease(session);
       }
-    }
-  };
-}
-var BUMP_READ_MS = 520;
-var ARRIVAL_TRIES = 3;
-var ARRIVAL_RETRY_MS = 400;
-var ARRIVAL_DROP_Y = 0.34;
-var ARRIVAL_CLOSE_WAIT_MS = 700;
-var ARRIVAL_CLOSE_GREAT_MS = 850;
-var ARRIVAL_CLOSE_CELL = 8;
-var ARRIVAL_MIN_CELL = 6;
-var ARRIVAL_BLOCK_SHARE = 0.4;
-var ARRIVAL_CLOSE_MS = 900;
-var ARRIVAL_SHEET_MS = 1100;
-var ARRIVAL_SHEET_GREAT_MS = 1500;
-var ARRIVAL_SHEET_REDUCED_MS = 340;
-var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-function shortDate(created) {
-  const d = new Date(created * 1e3);
-  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
-}
-function openDuckCard(view2, duck) {
-  view2.splash(duck.wx, duck.wy);
-  document.querySelector(".p-card")?.remove();
-  document.querySelector(".p-scrim")?.remove();
-  const scrim = el2("div", "p-scrim");
-  const panel = el2("div", "p-card");
-  const card = el2("div", "p-card-body");
-  let dialog = null;
-  const from = document.activeElement;
-  const fromList = from instanceof HTMLElement && from.classList.contains("p-sr-btn");
-  const dismiss = () => {
-    if (dialog) dialog.close();
-    else {
-      panel.remove();
-      scrim.remove();
-    }
-  };
-  scrim.addEventListener("click", dismiss);
-  const THUMB_CSS = 72;
-  const thumb = el2("canvas", "p-card-duck");
-  thumb.width = THUMB_CSS * 2;
-  thumb.height = THUMB_CSS * 2;
-  const tctx = thumb.getContext("2d");
-  if (tctx) {
-    tctx.imageSmoothingEnabled = false;
-    drawDuck(tctx, duck, 0, 0, THUMB_CSS * 2 / 24);
-  }
-  const fortune = FORTUNES[duck.fortune] ?? FORTUNES[1];
-  const pill = el2("p", "p-card-fortune");
-  pill.append(
-    el2("b", "", fortune.jp),
-    el2("i", "", "·"),
-    el2("span", "", fortune.en)
-  );
-  const provenance = [
-    duck.keeper ? t("live.via", { keeper: duck.keeper }) : "",
-    shortDate(duck.created)
-  ].filter(Boolean);
-  const headText = el2("div", "p-card-headtext");
-  headText.append(pill, el2("h2", "p-card-name", duck.name || fortune.jp));
-  if (provenance.length) headText.append(el2("p", "p-card-via", provenance.join(" · ")));
-  const head = el2("div", "p-card-head");
-  head.append(thumb, headText);
-  card.append(head);
-  if (duck.message) card.append(el2("p", "p-card-msg", duck.message));
-  const stats = el2("p", "p-card-stats");
-  const showStats = (bumps) => {
-    stats.textContent = bumps === 0 ? t("live.bumps.none") : bumps === 1 ? t("live.bumps.one") : t("live.bumps", { n: String(bumps) });
-  };
-  showStats(duck.bumps);
-  card.append(stats);
-  const bumpers = el2("div", "p-bumpers");
-  bumpers.hidden = true;
-  card.append(bumpers);
-  void api.bumpers(duck.id).then(
-    (res) => {
-      if (!res.bumpers.length || !panel.isConnected) return;
-      bumpers.append(el2("p", "p-field-label", t("pond.28")));
-      const row = el2("div", "p-bumprow");
-      for (const b of res.bumpers) {
-        const said = b.count === 1 ? t("live.bumps.one") : t("live.bumps", { n: String(b.count) });
-        const box = button(
-          "p-bumper",
-          "",
-          () => {
-            const now = view2.findBySlug(b.slug);
-            if (now) {
-              dismiss();
-              view2.lookAt(now.id, true);
-              openDuckCard(view2, now);
-              return;
-            }
-            location.href = `/d/${encodeURIComponent(b.slug)}`;
-          },
-          t("live.sr.bumper", { name: b.name || b.slug, bumps: said })
-        );
-        box.title = b.name || b.slug;
-        const cv = el2("canvas", "");
-        cv.width = GRID * 2;
-        cv.height = GRID * 2;
-        const c = cv.getContext("2d");
-        if (c) {
-          c.imageSmoothingEnabled = false;
-          drawDuck(c, b, 0, 0, 2);
-        }
-        box.append(cv, el2("i", "p-bumper-n", String(b.count)));
-        row.append(box);
-      }
-      bumpers.append(row);
-      const settle = () => {
-        if (!panel.isConnected) return;
-        showStats(bumpsToShow(duck.bumps, res.bumpers));
-        bumpers.hidden = false;
-      };
-      const running = panel.getAnimations?.().filter((a) => a.playState === "running") ?? [];
-      if (running.length) {
-        void Promise.all(running.map((a) => a.finished.catch(() => {
-        }))).then(settle);
-      } else {
-        settle();
-      }
     },
-    // A card that opens without this row is still a card.
-    () => {
-    }
-  );
-  const actions = el2("div", "p-actions");
-  const mine = recallEditKey();
-  if (duck.mine) {
-    const yours = button("p-card-btn", t("code.07"), () => {
-    });
-    yours.disabled = true;
-    actions.append(yours);
-  } else if (mine) {
-    const bump = button("p-btn", t("pond.38").split(" ·")[0], () => {
-      bump.disabled = true;
-      void api.bump(mine, duck.id).then(
-        (res) => {
-          showStats(res.bumps);
-          bump.textContent = "✓";
-          window.setTimeout(() => {
-            if (!panel.isConnected) return;
-            dismiss();
-            if (!view2.bumpDuck(res.from, duck.id)) view2.splash(duck.wx, duck.wy);
-          }, BUMP_READ_MS);
-        },
-        (err) => {
-          const why = err instanceof ApiError && err.status === 409 ? err.message : "";
-          bump.textContent = why === "self" ? t("code.07") : why ? t("live.capped") : t("live.error");
-        }
-      );
-    });
-    actions.append(bump);
-  } else if (!mine) {
-    const needsDuck = button("p-card-btn", t("code.03"), () => {
-    });
-    needsDuck.disabled = true;
-    actions.append(needsDuck);
-  }
-  if (!duck.mine) {
-    actions.append(button("p-card-btn p-card-btn-danger", t("pond.39"), () => {
-      reportSheet(card, duck.id, { onClose: dismiss });
-      panel.focus({ preventScroll: true });
-    }));
-  }
-  card.append(actions);
-  const close = button("p-card-x", "✕", dismiss, t("pond.23"));
-  card.append(close);
-  panel.append(ditherEdge(), card);
-  root.append(scrim, panel);
-  dialog = openDialog(panel, {
-    label: t("live.sr.duck", {
-      name: duck.name || t("live.sr.anon"),
-      fortune: fortuneTitle(duck.fortune)
-    }),
-    onClose: () => {
-      panel.remove();
-      scrim.remove();
-      if (fromList && !from.isConnected) {
-        document.querySelector(`.p-sr-btn[data-duck="${CSS.escape(duck.id)}"]`)?.focus({ preventScroll: true });
-      }
-    }
-  });
-  view2.lookAtAbove(duck.id, window.innerHeight - panel.getBoundingClientRect().top);
+    overlay
+  };
 }
-function notice(title, body, note) {
-  const overlay = document.querySelector(".p-overlay");
+
+// src/client/ui/notice.ts
+function notice(overlay, title, body, note) {
   const { root: sheetRoot, body: wrap2 } = sheet(true);
   let dialog = null;
-  wrap2.append(el2("p", "p-title", title), el2("p", "p-body", body));
-  if (note) wrap2.append(el2("p", "p-note", note));
+  wrap2.append(el("p", "p-title", title), el("p", "p-body", body));
+  if (note) wrap2.append(el("p", "p-note", note));
   wrap2.append(button("p-btn", t("mine.05"), () => dialog?.close()));
   overlay.replaceChildren(sheetRoot);
   dialog = openDialog(wrap2, {
@@ -6564,18 +6554,30 @@ function notice(title, body, note) {
     }
   });
 }
+
+// src/client/main.ts
+function boot() {
+  const block = document.getElementById("pond-bootstrap");
+  if (!block?.textContent) return {};
+  try {
+    return JSON.parse(block.textContent);
+  } catch {
+    return {};
+  }
+}
 async function main() {
   const b = boot();
+  const pondRoot = document.getElementById("pond");
   setLang(document.documentElement.lang || "en");
   if (b.view === "edit" && b.editKey) {
     const link = adoptLinkKey(b.editKey);
-    await pondScreen({ view: "pond", link });
+    const { overlay } = await pondScreen(pondRoot, { view: "pond", link });
     const held = await link;
     if (held.dead) {
       history.replaceState(null, "", "/");
-      notice(t("live.nolink"), t("live.nolink.body"));
+      notice(overlay, t("live.nolink"), t("live.nolink.body"));
     } else if (held.unchecked) {
-      notice(t("live.mine.offline"), t("live.mine.offline.body"));
+      notice(overlay, t("live.mine.offline"), t("live.mine.offline.body"));
     }
     return;
   }
@@ -6587,38 +6589,38 @@ async function main() {
   }
   const dealt = Number(url.searchParams.get("d") ?? 0) >= 1;
   const asking = outcome.kind === "takeover" && !dealt;
-  const pond = await pondScreen({
+  const pond = await pondScreen(pondRoot, {
     ...b,
     arrive: !(outcome.kind === "claimed" || asking)
   });
   if (url.searchParams.has("t")) {
     history.replaceState(null, "", url.pathname);
   }
-  const root2 = document.querySelector(".p-overlay");
-  if (b.missing && !root2.hasChildNodes()) {
+  const root = pond.overlay;
+  if (b.missing && !root.hasChildNodes()) {
     history.replaceState(null, "", "/");
-    notice(t("live.noduck"), t("live.noduck.body"));
+    notice(root, t("live.noduck"), t("live.noduck.body"));
     return;
   }
   if (outcome.kind === "claimed") {
-    cardSetup({ root: root2, onDone: () => root2.replaceChildren() });
+    cardSetup({ root, onDone: () => root.replaceChildren() });
     return;
   }
   if (asking && outcome.kind === "takeover") {
     const who = outcome.keeper;
     const { root: sheetRoot, body } = sheet(true);
     body.append(
-      el2("p", "p-title", who ? t("live.claim.held", { keeper: who }) : t("keeper.31")),
-      el2("p", "p-body", t("keeper.32"))
+      el("p", "p-title", who ? t("live.claim.held", { keeper: who }) : t("keeper.31")),
+      el("p", "p-body", t("keeper.32"))
     );
-    const actions = el2("div", "p-actions");
+    const actions = el("div", "p-actions");
     actions.append(
       button("p-btn", t("keeper.33"), () => {
         void resolveClaim(url, true).then((r) => {
           if (claimIsSpent(r.kind)) rememberClaimAttempt(url);
-          root2.replaceChildren();
+          root.replaceChildren();
           if (r.kind === "claimed") {
-            cardSetup({ root: root2, onDone: () => root2.replaceChildren() });
+            cardSetup({ root, onDone: () => root.replaceChildren() });
             return;
           }
           pond.startRelease();
@@ -6632,16 +6634,17 @@ async function main() {
        */
       button("p-btn p-btn-quiet", t("keeper.34"), () => {
         rememberClaimAttempt(url);
-        root2.replaceChildren();
+        root.replaceChildren();
       })
     );
     body.append(actions);
-    root2.append(sheetRoot);
+    root.append(sheetRoot);
     return;
   }
   if (outcome.kind === "refused" && Number(url.searchParams.get("d") ?? 0) < 1) {
     const serial = url.searchParams.get("c");
     notice(
+      root,
       t("live.claim.no"),
       t("live.claim.no.body"),
       serial && /^[A-Za-z0-9]{6,12}$/.test(serial) ? t("live.claim.no.card", { serial }) : void 0
