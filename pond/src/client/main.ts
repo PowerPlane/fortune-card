@@ -14,29 +14,29 @@
 import {
   ApiError, api, loadDraft, quietFor, recallEditKey, rememberQuiet,
   type SessionState,
-} from "./api.js";
-import { button, ditherEdge, field, floater, sheet as makeSheet } from "./dom.js";
-import { icon } from "./icons.js";
-import { mineScreen } from "./mine.js";
-import { adoptLinkKey, markMine, resolveSavedKey, within, type Held } from "./my-duck.js";
-import { openDialog, type Dialog } from "./overlay.js";
-import { startPoller } from "./poller.js";
-import { FORTUNES } from "./sprites.js";
-import { CAM_UI, CAM_ZOOM, HOME_CELL, easeOutCubic } from "./camera.js";
+} from "./core/api.js";
+import { button, ditherEdge, field, floater, sheet as makeSheet } from "./ui/dom.js";
+import { icon } from "./ui/icons.js";
+import { mineScreen } from "./flows/mine.js";
+import { adoptLinkKey, markMine, resolveSavedKey, within, type Held } from "./core/my-duck.js";
+import { openDialog, type Dialog } from "./ui/overlay.js";
+import { startPoller } from "./core/poller.js";
+import { FORTUNES } from "./engine/sprites.js";
+import { CAM_UI, CAM_ZOOM, HOME_CELL, easeOutCubic } from "./engine/camera.js";
 import {
   cardSetup, claimIsFresh, claimIsSpent, rememberClaimAttempt, resolveClaim,
-} from "./keeper.js";
-import type { ClaimResult } from "./keeper.js";
-import { releaseFlow } from "./release-flow.js";
-import { reportSheet } from "./report-sheet.js";
-import { PondView, SPLASH_TAP, type Placed } from "./pond-view.js";
-import { GRID } from "./codec.js";
-import { bumpsToShow } from "./bumps.js";
-import { TAG, drawDuck } from "./render.js";
-import { prefersReducedMotion } from "./viewport.js";
-import { fortuneTitle, setLang, t, type Lang } from "./strings.js";
-import { watchSize } from "./viewport.js";
-import type { PondDuck } from "./types.js";
+} from "./flows/keeper.js";
+import type { ClaimResult } from "./flows/keeper.js";
+import { releaseFlow } from "./flows/release-flow.js";
+import { reportSheet } from "./ui/report-sheet.js";
+import { PondView, SPLASH_TAP, type Placed } from "./engine/pond-view.js";
+import { GRID } from "./core/codec.js";
+import { bumpsToShow } from "./core/bumps.js";
+import { TAG, drawDuck } from "./engine/render.js";
+import { prefersReducedMotion } from "./engine/viewport.js";
+import { fortuneTitle, setLang, t, type Lang } from "./ui/strings.js";
+import { watchSize } from "./engine/viewport.js";
+import type { PondDuck } from "./core/types.js";
 
 /** What a pond screen hands back to whoever opened it. */
 interface PondHandle {

@@ -43,7 +43,7 @@ import {
   type WaterBuffer,
 } from "./render.js";
 import { prefersReducedMotion } from "./viewport.js";
-import { GRID, decodePaint } from "./codec.js";
+import { GRID, decodePaint } from "../core/codec.js";
 import {
   advanceParticles, douseMist, fireworkStreamers,
   pending as pendingParticle, splashDroplets, type Particle,
@@ -62,7 +62,7 @@ import {
   petalsFrom,
   visibleAt as sparkleVisible,
 } from "./sparkle.js";
-import type { PondDuck } from "./types.js";
+import type { PondDuck } from "../core/types.js";
 
 /** Stop-motion. The look, not a performance ceiling. */
 const WORLD_FPS = 12;

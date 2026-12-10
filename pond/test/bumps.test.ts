@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { bumpsToShow } from "../src/client/bumps.js";
+import { bumpsToShow } from "../src/client/core/bumps.js";
 
 describe("what the card claims", () => {
   it("never says nobody while showing somebody", () => {

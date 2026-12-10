@@ -13,19 +13,19 @@
  * see the trigger in 0001_init.sql — and it says so before asking.
  */
 
-import { ApiError, api, clearDraft, forgetEditKey } from "./api.js";
+import { ApiError, api, clearDraft, forgetEditKey } from "../core/api.js";
 import {
   button, el, field, nav as navStrip, screen, sheet, spacer, view as fullView, copyText,
-} from "./dom.js";
-import { ORBIT_SIZE, STEP_MS, drawOrbit, type OrbitDuck } from "./orbit.js";
-import { drawDuck } from "./render.js";
-import { GRID, decodePaint } from "./codec.js";
-import { SLUG_MAX, SLUG_MIN } from "./slug-limits.js";
+} from "../ui/dom.js";
+import { ORBIT_SIZE, STEP_MS, drawOrbit, type OrbitDuck } from "../engine/orbit.js";
+import { drawDuck } from "../engine/render.js";
+import { GRID, decodePaint } from "../core/codec.js";
+import { SLUG_MAX, SLUG_MIN } from "../core/slug-limits.js";
 import { cardSetup } from "./keeper.js";
-import { saysNoSuchDuck } from "./my-duck.js";
+import { saysNoSuchDuck } from "../core/my-duck.js";
 import { studioScreen, toPayload } from "./studio.js";
-import { t } from "./strings.js";
-import type { PondDuck } from "./types.js";
+import { t } from "../ui/strings.js";
+import type { PondDuck } from "../core/types.js";
 
 export interface MineOptions {
   root: HTMLElement;

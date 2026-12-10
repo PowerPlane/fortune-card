@@ -30,7 +30,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const source = readFileSync(
-  join(__dirname, "..", "src", "client", "pond-view.ts"),
+  join(__dirname, "..", "src", "client", "engine", "pond-view.ts"),
   "utf8",
 );
 

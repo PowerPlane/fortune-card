@@ -11,8 +11,8 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { ORBIT_SIZE, STOPS, orbitAt } from "../src/client/orbit.js";
-import { GRID } from "../src/client/codec.js";
+import { ORBIT_SIZE, STOPS, orbitAt } from "../src/client/engine/orbit.js";
+import { GRID } from "../src/client/core/codec.js";
 
 /** The ring is drawn at 6 sprite pixels per side. */
 const CELL = 6;

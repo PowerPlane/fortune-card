@@ -9,18 +9,18 @@
  * Nothing here is required. A duck released untouched is a duck.
  */
 
-import { GRID, clampPaintValue, encodePaint } from "./codec.js";
-import { el, button, nav as navStrip, view } from "./dom.js";
-import { icon, type IconName } from "./icons.js";
-import { blitWater, createWaterBuffer, drawDuck, drawWater } from "./render.js";
+import { GRID, clampPaintValue, encodePaint } from "../core/codec.js";
+import { el, button, nav as navStrip, view } from "../ui/dom.js";
+import { icon, type IconName } from "../ui/icons.js";
+import { blitWater, createWaterBuffer, drawDuck, drawWater } from "../engine/render.js";
 import {
   FORTUNES, PAINT_COLOURS, STICKER_GRAB_SLACK, TINTS, slotOnDuck, stickerAt,
-} from "./sprites.js";
+} from "../engine/sprites.js";
 import {
   MAX_STICKERS, SLOT_LABELS, SLOT_ORIGIN, STICKERS, type SlotName,
-} from "./stickers.js";
-import { t } from "./strings.js";
-import type { Sticker } from "./types.js";
+} from "../engine/stickers.js";
+import { t } from "../ui/strings.js";
+import type { Sticker } from "../core/types.js";
 
 export interface StudioState {
   tint: number;

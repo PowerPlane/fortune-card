@@ -14,16 +14,16 @@
  * duck in the pond that nobody can edit or remove.
  */
 
-import { api, clearDraft, loadDraft, rememberEditKey, saveDraft } from "./api.js";
-import type { ContactScope } from "./api.js";
+import { api, clearDraft, loadDraft, rememberEditKey, saveDraft } from "../core/api.js";
+import type { ContactScope } from "../core/api.js";
 import { classifyReleaseError, failureView } from "./release-failure.js";
-import { GRID, decodePaint } from "./codec.js";
+import { GRID, decodePaint } from "../core/codec.js";
 import {
   button, el, field, nav as navStrip, screen, sheet, spacer, view, copyText,
-} from "./dom.js";
-import { drawDuck } from "./render.js";
+} from "../ui/dom.js";
+import { drawDuck } from "../engine/render.js";
 import { type StudioState, studioScreen, toPayload } from "./studio.js";
-import { SCOPE_STRINGS, fortuneTitle, t } from "./strings.js";
+import { SCOPE_STRINGS, fortuneTitle, t } from "../ui/strings.js";
 
 export interface ReleaseResult {
   id: string;

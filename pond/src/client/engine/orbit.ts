@@ -23,7 +23,7 @@
  * canvas: `orbitAt` is the whole layout, and it is pure.
  */
 
-import { GRID, decodePaint } from "./codec.js";
+import { GRID, decodePaint } from "../core/codec.js";
 import { drawDuck } from "./render.js";
 
 /** Stops around the circle. Hard-switched, never interpolated. */

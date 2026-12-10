@@ -5,7 +5,7 @@
 // nothing builds at deploy time. Run `npm run build:client` after
 // changing anything under src/client/ or src/flasher/.
 
-// src/client/api.ts
+// src/client/core/api.ts
 var BASE = "/api";
 var ApiError = class extends Error {
   constructor(message, status, retryAfter = 0, data = null) {
@@ -251,7 +251,7 @@ function forgetEditKey(key) {
   }
 }
 
-// src/client/dom.ts
+// src/client/ui/dom.ts
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -385,7 +385,7 @@ async function copyText(text) {
   }
 }
 
-// src/client/icons.ts
+// src/client/ui/icons.ts
 var ICONS = {
   chat: [
     "...........................",
@@ -580,7 +580,7 @@ function icon(name, css = 24, colour = "currentColor") {
   return c;
 }
 
-// src/client/codec.ts
+// src/client/core/codec.ts
 var GRID = 24;
 var CELLS = GRID * GRID;
 var PACKED_BYTES = CELLS / 2;
@@ -628,7 +628,7 @@ function clampPaintValue(v) {
   return n < 0 ? 0 : n > MAX_PALETTE ? MAX_PALETTE : n;
 }
 
-// src/client/stickers.ts
+// src/client/engine/stickers.ts
 var STICKER_PALETTE = {
   k: "#2B2B24",
   w: "#FFFFFF",
@@ -885,7 +885,7 @@ var SLOT_LABELS = {
 };
 var MAX_STICKERS = 6;
 
-// src/client/sprites.ts
+// src/client/engine/sprites.ts
 var GRID2 = 24;
 var DUCKS = {
   great: [
@@ -1132,7 +1132,7 @@ function hit(stickers, cx, cy, slack) {
 }
 var STICKER_GRAB_SLACK = 2;
 
-// src/client/viewport.ts
+// src/client/engine/viewport.ts
 var REDUCE = "(prefers-reduced-motion: reduce)";
 var reducedMotion = null;
 function prefersReducedMotion() {
@@ -1176,7 +1176,7 @@ function watchSize(el3, onChange) {
   return () => stops.forEach((stop) => stop());
 }
 
-// src/client/render.ts
+// src/client/engine/render.ts
 var DWELL = [1, 1.45, 0.85, 1.25];
 function tintOf(d) {
   if (d.burning) return BURNING_TINT;
@@ -1345,7 +1345,7 @@ function drawRipples(buf, ripples, now) {
   buf.canvas.getContext("2d").putImageData(buf.image, 0, 0);
 }
 
-// src/client/orbit.ts
+// src/client/engine/orbit.ts
 var STOPS = 24;
 var STEP_MS = 420;
 var TICKS_PER_STOP = 3;
@@ -1426,11 +1426,11 @@ function drawOrbit(ctx, mine, wavers, t2, size, named = true) {
 }
 var MONO2 = "'IBM Plex Mono', ui-monospace, monospace";
 
-// src/client/slug-limits.ts
+// src/client/core/slug-limits.ts
 var SLUG_MIN = 3;
 var SLUG_MAX = 32;
 
-// src/client/strings.ts
+// src/client/ui/strings.ts
 var SCOPE_STRINGS = {
   "scope.01": "Who can see this",
   "scope.02": "Only David",
@@ -2197,7 +2197,7 @@ function fortuneTitle(fortune) {
   return current === "zh-Hant" ? f.jp : `${f.jp} · ${f.en}`;
 }
 
-// src/client/keeper.ts
+// src/client/flows/keeper.ts
 var LINKED_CELL = 3;
 async function get(editKey) {
   const url = editKey ? `/api/keeper?editKey=${encodeURIComponent(editKey)}` : "/api/keeper";
@@ -2544,7 +2544,7 @@ async function resolveClaim(url, confirm = false) {
   }
 }
 
-// src/client/my-duck.ts
+// src/client/core/my-duck.ts
 function saysNoSuchDuck(err) {
   return err instanceof ApiError && err.status === 404 && err.message === "not found";
 }
@@ -2600,7 +2600,7 @@ function within(answer, ms) {
   });
 }
 
-// src/client/studio.ts
+// src/client/flows/studio.ts
 var EDIT_CELL = 12;
 var SELECT_INK = "#0b3d52";
 var GRID_INK = "rgba(11, 61, 82, 0.13)";
@@ -2960,7 +2960,7 @@ function toPayload(state) {
   };
 }
 
-// src/client/mine.ts
+// src/client/flows/mine.ts
 var MOUNT_GRACE_TICKS = 24;
 function since(created) {
   const days = Math.floor((Date.now() / 1e3 - created) / 86400);
@@ -3363,7 +3363,7 @@ function mineScreen(opts) {
   }
 }
 
-// src/client/overlay.ts
+// src/client/ui/overlay.ts
 var stack = [];
 var listening = false;
 var FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -3425,7 +3425,7 @@ function openDialog(node, opts) {
   return { close: entry.close };
 }
 
-// src/client/poller.ts
+// src/client/core/poller.ts
 function startPoller(run, everyMs, doc = document) {
   let paused = false;
   let missed = false;
@@ -3459,7 +3459,7 @@ function startPoller(run, everyMs, doc = document) {
   };
 }
 
-// src/client/camera.ts
+// src/client/engine/camera.ts
 var CELLS2 = [2, 3, 4, 6, 8];
 var HOME_CELL = 4;
 var CAM_UI = 480;
@@ -3739,7 +3739,7 @@ function project(wx, wy, cam, renderCell, canvasW, canvasH, side) {
   };
 }
 
-// src/client/release-failure.ts
+// src/client/flows/release-failure.ts
 function duckIn(data) {
   const duck = data?.duck;
   if (!duck) return null;
@@ -3770,7 +3770,7 @@ function failureView(kind) {
   }
 }
 
-// src/client/release-flow.ts
+// src/client/flows/release-flow.ts
 function blankDraft() {
   return {
     studio: { tint: 0, stickers: [], paint: new Uint8Array(GRID * GRID) },
@@ -4062,7 +4062,7 @@ function releaseFlow(opts) {
   else arrival2();
 }
 
-// src/client/report-sheet.ts
+// src/client/ui/report-sheet.ts
 function reportSheet(card, duckId, opts) {
   const before = [...card.childNodes];
   card.replaceChildren();
@@ -4112,7 +4112,7 @@ function reportSheet(card, duckId, opts) {
   card.append(reasons, note.wrap, problem, actions);
 }
 
-// src/client/gestures.ts
+// src/client/engine/gestures.ts
 var VELOCITY_WINDOW_MS = 120;
 var TAP_SLOP_PX = 8;
 var DOUBLE_TAP_MS = 300;
@@ -4281,7 +4281,7 @@ var Gestures = class {
   };
 };
 
-// src/client/particles.ts
+// src/client/engine/particles.ts
 var DRAG = 0.82;
 var SPEED = 8;
 var RISE = 9;
@@ -4370,7 +4370,7 @@ function fireworkStreamers(list, x, y, colours, random = Math.random) {
   }
 }
 
-// src/client/sparkle.ts
+// src/client/engine/sparkle.ts
 var ON_PER_PX = 36;
 var OFF_PER_PX = 42;
 var HOLD = 170;
@@ -4491,7 +4491,7 @@ function petalsFrom(pixels, start, random = Math.random) {
 }
 var PETAL_SPEED = 2;
 
-// src/client/pond-view.ts
+// src/client/engine/pond-view.ts
 var WORLD_FPS = 12;
 var WORLD_MS = 1e3 / WORLD_FPS;
 var SEPARATION = 30;
@@ -5721,7 +5721,7 @@ var PondView = class {
   }
 };
 
-// src/client/bumps.ts
+// src/client/core/bumps.ts
 function bumpsToShow(polled, bumpers) {
   const named = bumpers.reduce((n, b) => n + (Number.isFinite(b.count) ? b.count : 0), 0);
   return Math.max(polled > 0 ? polled : 0, named > 0 ? named : 0);

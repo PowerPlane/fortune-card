@@ -13,14 +13,14 @@
  * moderation surface, for a feature the tag already provides.
  */
 
-import { ApiError, api, recallEditKey } from "./api.js";
+import { ApiError, api, recallEditKey } from "../core/api.js";
 import {
   button, el, field, nav as navStrip, screen, sheet as makeSheet, spacer,
   view as fullView,
-} from "./dom.js";
-import { lang, t } from "./strings.js";
-import { GRID, decodePaint } from "./codec.js";
-import { drawDuck } from "./render.js";
+} from "../ui/dom.js";
+import { lang, t } from "../ui/strings.js";
+import { GRID, decodePaint } from "../core/codec.js";
+import { drawDuck } from "../engine/render.js";
 
 /** Sprite pixels per side for the linked duck's thumbnail. */
 const LINKED_CELL = 3;

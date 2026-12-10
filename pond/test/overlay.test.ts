@@ -6,7 +6,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { openDialog } from "../src/client/overlay.js";
+import { openDialog } from "../src/client/ui/overlay.js";
 
 function key(name: string, shift = false): KeyboardEvent {
   const e = new KeyboardEvent("keydown", { key: name, shiftKey: shift, bubbles: true, cancelable: true });

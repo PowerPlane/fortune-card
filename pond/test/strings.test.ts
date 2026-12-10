@@ -17,7 +17,7 @@ import { describe, expect, it } from "vitest";
 import {
   EN, KEEPER_STRINGS, LIVE_STRINGS, SCOPE_STRINGS, ZH_HANT,
   fortuneTitle, setLang, t,
-} from "../src/client/strings.js";
+} from "../src/client/ui/strings.js";
 
 const ENGLISH: Record<string, string> = {
   ...EN,
