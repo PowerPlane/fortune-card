@@ -36,7 +36,7 @@ export const socialRoutes: Routes = async (ctx) => {
      * is advice that cannot be taken about a person who is you.
      */
     return result.reason === "unknown"
-      ? notFound()
+      ? notFound(headers)
       : json({ ...result, error: result.reason }, { status: 409, headers });
   }
 
@@ -67,7 +67,7 @@ export const socialRoutes: Routes = async (ctx) => {
 
     const result = await report(env, duckId, visitor, body?.reason, body?.note);
     if (!result.ok) {
-      return result.reason === "unknown" ? notFound() : badRequest(result.reason);
+      return result.reason === "unknown" ? notFound(headers) : badRequest(result.reason, headers);
     }
     // `filed: false` means this visitor had already reported it. That is the
     // same outcome as reporting it, and the button says "Reported ✓" either

@@ -164,13 +164,13 @@ export const ducksRoutes: Routes = async (ctx) => {
       const checked = validateDuck({ ...body, fortune: duck.fortune } as DuckInput);
       if ("error" in checked) return badRequest(checked.error, headers);
       const ok = await updateDuck(env, editKey, checked);
-      return ok ? json({ ok: true }, { headers }) : notFound();
+      return ok ? json({ ok: true }, { headers }) : notFound(headers);
     }
 
     if (req.method === "DELETE") {
       // The contact goes with it, and so does everything else. One action.
       const ok = await deleteDuck(env, editKey);
-      return ok ? json({ ok: true }, { headers }) : notFound();
+      return ok ? json({ ok: true }, { headers }) : notFound(headers);
     }
   }
 
