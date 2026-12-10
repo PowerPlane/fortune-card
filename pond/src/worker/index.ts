@@ -34,7 +34,7 @@ import {
   claimCard, claimFromSession, endTenure, ensureCard, epochForEditKey,
   keeperOffer, keeperState, linkClaimerDuck, saveKeeper,
 } from "./keeper.js";
-import { createDuck, setContact } from "./release.js";
+import { createDuck, releasedDuck, setContact } from "./release.js";
 import { normaliseSlug, slugTaken } from "./slug.js";
 import { bump, extinguish, maybeIgnite, report, say } from "./social.js";
 import { keeperNameOfCard } from "./keeper.js";
@@ -289,7 +289,12 @@ export async function handle(req: Request, env: Env, pathname?: string): Promise
     const id = await readSessionCookie(env, req);
     const s = id ? await loadSession(env, id) : null;
     if (!s) return json({ error: "no session" }, { status: 401, headers });
-    if (s.spentDuck) return json({ error: "already released" }, { status: 409, headers });
+    if (s.spentDuck) {
+      // Still a refusal, and it says which duck: see `releasedDuck`.
+      const duck = await releasedDuck(env, s.spentDuck);
+      return json({ error: "already released", ...(duck ? { duck } : {}) },
+        { status: 409, headers });
+    }
 
     const body = await readJson(req);
     if (!body) return badRequest("bad body", headers);
@@ -309,7 +314,16 @@ export async function handle(req: Request, env: Env, pathname?: string): Promise
     const contact = value ? { value, scope: validateScope(body.scope) } : null;
 
     const made = await createDuck(env, s.id, s.cardId, checked, contact);
-    if ("error" in made) return json({ error: made.error }, { status: 409, headers });
+    if ("error" in made) {
+      // Lost a race with this session's own other submit (a double tap, a
+      // second tab). The winner's duck is this session's duck too.
+      const now = await loadSession(env, s.id);
+      const duck = now?.spentDuck ? await releasedDuck(env, now.spentDuck) : null;
+      return json(
+        duck ? { error: "already released", duck } : { error: made.error },
+        { status: 409, headers },
+      );
+    }
 
     return json({ id: made.id, slug: made.slug, editKey: made.editKey },
       { status: 201, headers });

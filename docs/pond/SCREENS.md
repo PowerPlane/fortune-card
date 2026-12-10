@@ -103,5 +103,11 @@ pond. Tab into it and you move duck to duck, hear "Mika's duck, little luck,
 4 August", and press Enter to open the same card. The panel is a real
 dialog, Escape closes it, and focus returns to the duck you came from.
 
+One module does that for every card and sheet over the water
+(`src/client/overlay.ts`): the duck card, the say composer, and the notices
+for a dead link or a missing duck. Focus goes to the panel itself rather than
+its first control, so a phone does not open its keyboard or draw a ring on a
+button nobody touched; Tab stays inside until the panel closes.
+
 `prefers-reduced-motion` holds a single frame rather than removing feedback
 entirely — the arrivals still happen, they just don't animate.

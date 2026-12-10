@@ -630,7 +630,12 @@ export class PondView {
          * Motion is ours, and being mid-fall is motion.
          */
         falling: old.falling, roomUntil: old.roomUntil,
-        selfDirected: old.selfDirected, mine: old.mine,
+        selfDirected: old.selfDirected,
+        // Either side can know. The pond learns which duck is yours from an
+        // async key lookup, AFTER the first list is on screen, and says so on
+        // the next list; taking only the old value threw that away, so a
+        // returning visitor never got the YOU tag and could bump themselves.
+        mine: fresh.mine || old.mine,
       };
       // And the arrival is holding the OLD object; point it at this one.
       for (const a of this.arrivals) if (a.duck.id === fresh.id) a.duck = merged;

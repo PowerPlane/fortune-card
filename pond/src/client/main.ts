@@ -12,12 +12,15 @@
  */
 
 import {
-  ApiError, api, loadDraft, quietFor, recallEditKey, rememberEditKey, rememberQuiet,
-  type ReportReason, type SessionState,
+  ApiError, api, loadDraft, quietFor, recallEditKey, rememberQuiet,
+  type SessionState,
 } from "./api.js";
 import { button, ditherEdge, field, floater, sheet as makeSheet } from "./dom.js";
 import { icon } from "./icons.js";
 import { mineScreen } from "./mine.js";
+import { adoptLinkKey, resolveSavedKey, type Held } from "./my-duck.js";
+import { openDialog, type Dialog } from "./overlay.js";
+import { startPoller } from "./poller.js";
 import { FORTUNES } from "./sprites.js";
 import { CAM_UI, CAM_ZOOM, HOME_CELL, easeOutCubic } from "./camera.js";
 import {
@@ -25,6 +28,7 @@ import {
 } from "./keeper.js";
 import type { ClaimResult } from "./keeper.js";
 import { releaseFlow } from "./release-flow.js";
+import { reportSheet } from "./report-sheet.js";
 import { PondView, SPLASH_TAP, type Placed } from "./pond-view.js";
 import { GRID } from "./codec.js";
 import { bumpsToShow } from "./bumps.js";
@@ -46,11 +50,13 @@ interface Bootstrap {
   editKey?: string;
   missing?: string;
   /*
-   * Set by the private-link route, not by the server. The pond payload is
-   * public and cannot say which duck is yours; this is the key that can,
-   * handed in so the pond can mark and frame it.
+   * Set by the private-link route, not by the server: the answer, still on
+   * its way, to "does this link open a duck". The pond payload is public
+   * and cannot say which duck is yours; this can. Handed in as a promise
+   * so the water does not wait for it. Absent on every other visit, where
+   * the pond asks about the saved key itself.
    */
-  mine?: string;
+  link?: Promise<Held>;
   /*
    * Whether a tap with a live fortune should go straight into the flow.
    * False when a claim screen is about to open over the water — the
@@ -861,13 +867,22 @@ async function pondScreen(bootstrap: Bootstrap): Promise<PondHandle> {
   /*
    * Which duck in the water is this browser's, if any.
    *
-   * Resolved once, from the private link, and then applied on every
-   * refresh — `setDucks` replaces the list each poll, so a flag written
-   * once would last exactly twenty seconds. The pond payload is public and
-   * cannot say which duck is yours; only the key can, so it is asked once
-   * and remembered here.
+   * Resolved once, from the saved key, and then applied on every refresh —
+   * `setDucks` replaces the list each poll, so a flag written once would
+   * last exactly twenty seconds. The pond payload is public and cannot say
+   * which duck is yours; only the key can, so it is asked once and
+   * remembered here.
+   *
+   * The question goes out NOW, alongside the first pond request, rather
+   * than after it: the bar below waits for the answer, and it should not
+   * wait for two round trips in a row.
    */
   let mineId: string | null = null;
+  const holding: Promise<Held> = bootstrap.link
+    // A link that opened nothing does not mean this browser has no duck:
+    // a key saved earlier is still worth asking about.
+    ? bootstrap.link.then((held) => (held.id || !held.key ? held : resolveSavedKey()))
+    : resolveSavedKey();
 
   const refresh = async (): Promise<void> => {
     try {
@@ -890,30 +905,45 @@ async function pondScreen(bootstrap: Bootstrap): Promise<PondHandle> {
   await refresh();
 
   /*
-   * Arriving by private link: find the duck it belongs to, mark it, and
-   * put the camera on it. "Knowing which duck you are" is the thing the
-   * link is for, and a pond that opens on the same view as everybody
-   * else's does not say it.
+   * Polling pauses while a sheet covers the water — there is nothing on
+   * screen for a refresh to update, and a duck arriving mid-decoration
+   * would move the water under the sheet for no reason. It also sits out
+   * any tick that lands while the tab is hidden; see poller.ts.
    *
-   * After the first refresh, so there is a pond to find it in, and
-   * deliberately not awaited before the screen is usable — a slow lookup
-   * should delay a camera move, not the water.
+   * Declared HERE, before anything that can pause it. It used to be a
+   * `let` near the bottom of this function, and the first tap of a real
+   * card reached `pausePolling` before that line had run.
    */
-  if (bootstrap.mine) {
-    void api.mine(bootstrap.mine).then(
-      (res) => {
-        const id = typeof res.duck?.id === "string" ? res.duck.id : null;
-        if (!id || gone) return;
-        mineId = id;
-        for (const d of ducks) if (d.id === id) d.mine = true;
-        view.setDucks(ducks);
-        const found = view.find(id);
+  const poller = startPoller(() => void refresh(), 20_000);
+  const pausePolling = (): void => poller.pause();
+  const resumePolling = (): void => poller.resume();
+
+  /*
+   * Which duck is yours: mark it, and on a visit by private link put the
+   * camera on it. "Knowing which duck you are" is the thing the link is
+   * for, and a pond that opens on the same view as everybody else's does
+   * not say it.
+   *
+   * ══ ANSWERED BEFORE THE BAR IS BUILT ══
+   * The bar offers "say something" and "your duck settings" to whoever
+   * holds a key. A key whose duck has been taken out is not a duck, and
+   * `resolveSavedKey` forgets it on exactly that answer, so by the time the
+   * bar asks `hasDuck()` the key it reads is one the pond has vouched for
+   * (or could not be asked about, which is not a reason to take anything
+   * away). It never rejects.
+   */
+  {
+    const held = await holding;
+    if (held.id) {
+      mineId = held.id;
+      for (const d of ducks) if (d.id === held.id) d.mine = true;
+      view.setDucks(ducks);
+      syncSr();
+      if (bootstrap.link) {
+        const found = view.find(held.id);
         if (found) view.camera.snap({ x: found.wx, y: found.wy });
-      },
-      // A link that no longer resolves is a duck that was taken out. The
-      // pond is still the right place to be standing.
-      () => {},
-    );
+      }
+    }
   }
 
   // ── what this visitor can do ──────────────────────────────────────────
@@ -931,14 +961,24 @@ async function pondScreen(bootstrap: Bootstrap): Promise<PondHandle> {
    */
   const hasDuck = (): string | null => recallEditKey();
 
+  /*
+   * Two things ask for the bar at once often enough: settings closing while
+   * a release hands back, or either of those during the first build. Each
+   * call empties the bar and then waits on the network, so two of them in
+   * flight both emptied it and then both filled it: two rows of buttons.
+   * Only the newest call builds.
+   */
+  let ctaAsk = 0;
+
   async function syncCta(): Promise<SessionState> {
+    const ask = ++ctaAsk;
     cta.replaceChildren();
     // The key goes with the question: `keeperOffer` cannot be answered for
     // somebody returning to a card later without knowing which duck is
     // theirs. Null when they have none, which is most people.
     const session = await api.session(hasDuck())
       .catch(() => ({ active: false }) as SessionState);
-    buildCta(session);
+    if (ask === ctaAsk) buildCta(session);
     // Handed back so the caller can decide whether a tap goes straight to
     // the arrival, rather than asking the server the same question twice.
     return session;
@@ -1327,7 +1367,9 @@ async function pondScreen(bootstrap: Bootstrap): Promise<PondHandle> {
      * `floater`.
      */
     const { root: sheetRoot, body: wrap } = floater();
-    const close = () => overlay.replaceChildren();
+    // Assigned once the sheet is on the page; see the end of this function.
+    let dialog: Dialog | null = null;
+    const close = (): void => dialog?.close();
     // Heading then body, like every other sheet. It was an eyebrow, which
     // is a kicker ABOVE a heading — so this sheet had a kicker and no
     // heading at all.
@@ -1387,6 +1429,15 @@ async function pondScreen(bootstrap: Bootstrap): Promise<PondHandle> {
     actions.append(send, button("p-btn p-btn-quiet", t("say.06"), close));
     wrap.append(input.wrap, note, actions);
     overlay.replaceChildren(sheetRoot);
+    // A dialog, so Escape puts it away and focus goes back to the glyph
+    // that opened it. The field still takes focus straight after: this
+    // sheet is one field, and opening it is asking to type.
+    dialog = openDialog(wrap, {
+      label: t("say.02"),
+      onClose: () => {
+        if (sheetRoot.isConnected) overlay.replaceChildren();
+      },
+    });
     input.input.focus();
   }
 
@@ -1397,29 +1448,6 @@ async function pondScreen(bootstrap: Bootstrap): Promise<PondHandle> {
   // somewhere out there.
   if (bootstrap.duck) view.lookAt(bootstrap.duck.id, true);
 
-  // Polling pauses while a sheet is open — there is nothing on screen for
-  // a refresh to update, and a duck arriving mid-decoration would move the
-  // water under the sheet for no reason.
-  let polling = true;
-  function pausePolling(): void {
-    polling = false;
-  }
-  function resumePolling(): void {
-    polling = true;
-    void refresh();
-  }
-  const poll = window.setInterval(() => {
-    if (polling) void refresh();
-  }, 20_000);
-
-  /*
-   * Placed after the pollers rather than beside `syncCta`, where it reads
-   * more naturally: `beginRelease` pauses polling, and `polling` is a
-   * `let` declared below. Calling it earlier threw "Cannot access
-   * 'polling' before initialization" on the one path that matters most —
-   * the first tap of a real card — and threw it silently, into the
-   * console, behind a pond that looked fine.
-   */
   /*
    * ══ A TAP LANDS ON THE FORTUNE, NOT ON A BUTTON TO SEE IT ══
    * The card has just spent several seconds revealing a fortune in LEDs.
@@ -1490,7 +1518,7 @@ async function pondScreen(bootstrap: Bootstrap): Promise<PondHandle> {
     // Before anything is stopped, so a loop waking mid-teardown sees it.
     gone = true;
     clearInterval(zoomPoll);
-    clearInterval(poll);
+    poller.stop();
     unwatchSize();
     view.stop();
     teardown = null;
@@ -1627,9 +1655,21 @@ function openDuckCard(view: PondView, duck: Placed): void {
    * `card`, which is that body.
    */
   const card = el("div", "p-card-body");
-  const dismiss = () => {
-    panel.remove();
-    scrim.remove();
+  /*
+   * A real dialog: Escape closes it, Tab stays inside it, and closing it
+   * puts focus back on the duck in the list that opened it. SCREENS.md has
+   * said so all along. Opened at the end of this function, once the panel
+   * is on the page; every way of closing goes through `dismiss`.
+   */
+  let dialog: Dialog | null = null;
+  const from = document.activeElement;
+  const fromList = from instanceof HTMLElement && from.classList.contains("p-sr-btn");
+  const dismiss = (): void => {
+    if (dialog) dialog.close();
+    else {
+      panel.remove();
+      scrim.remove();
+    }
   };
   scrim.addEventListener("click", dismiss);
 
@@ -1936,7 +1976,12 @@ function openDuckCard(view: PondView, duck: Placed): void {
    * remove your own duck is your private link, which actually does it.
    */
   if (!duck.mine) {
-    actions.append(button("p-card-btn p-card-btn-danger", t("pond.39"), () => reportSheet(card, duck)));
+    actions.append(button("p-card-btn p-card-btn-danger", t("pond.39"), () => {
+      reportSheet(card, duck.id, { onClose: dismiss });
+      // The button that had focus has just been swapped out; keep the
+      // keyboard inside the card rather than back at the top of the page.
+      panel.focus({ preventScroll: true });
+    }));
   }
   card.append(actions);
 
@@ -1947,6 +1992,23 @@ function openDuckCard(view: PondView, duck: Placed): void {
 
   panel.append(ditherEdge(), card);
   root.append(scrim, panel);
+  dialog = openDialog(panel, {
+    label: t("live.sr.duck", {
+      name: duck.name || t("live.sr.anon"),
+      fortune: fortuneTitle(duck.fortune),
+    }),
+    onClose: () => {
+      panel.remove();
+      scrim.remove();
+      // The list is rebuilt by every poll, so the button that opened this
+      // card may be a different node by now. Same duck, same place.
+      if (fromList && !from.isConnected) {
+        document
+          .querySelector<HTMLElement>(`.p-sr-btn[data-duck="${CSS.escape(duck.id)}"]`)
+          ?.focus({ preventScroll: true });
+      }
+    },
+  });
 
   /*
    * Move the camera only once the card is in the DOM and has a height —
@@ -1957,51 +2019,27 @@ function openDuckCard(view: PondView, duck: Placed): void {
 }
 
 /**
- * The report sheet.
+ * One thing to tell somebody, over the pond, and one way out of it.
  *
- * A reason is required and a note is optional, because a bare report tells
- * whoever reads the queue nothing they can act on — "Rude or abusive" and
- * "Private details" need different responses, and the second needs one
- * quickly. Reporting twice is the same report and says so.
+ * For the visits that arrive expecting something that is not there: a
+ * private link whose duck was taken out, a public link to no duck, a card
+ * setup the pond refused. The pond is already running underneath, which is
+ * the point: the only button puts them down in it.
  */
-function reportSheet(card: HTMLElement, duck: Placed): void {
-  card.replaceChildren();
-  card.append(el("p", "p-card-name", t("pond.29")));
-
-  let reason: ReportReason | null = null;
-  const note = field({ label: t("pond.34"), placeholder: t("pond.35"), max: 200 });
-
-  const reasons = el("div", "p-actions");
-  const options: [ReportReason, string][] = [
-    ["rude", t("pond.30")], ["private", t("pond.31")],
-    ["spam", t("pond.32")], ["other", t("pond.33")],
-  ];
-  const buttons = options.map(([value, label]) =>
-    button("p-chip", label, () => {
-      reason = value;
-      buttons.forEach((b, i) => b.classList.toggle("on", options[i]![0] === value));
-      send.disabled = false;
-    }),
-  );
-  buttons.forEach((b) => reasons.append(b));
-
-  const send = button("p-btn", t("pond.36"), () => {
-    if (!reason) return;
-    send.disabled = true;
-    void api.report(duck.id, reason, note.input.value).then(
-      () => {
-        card.replaceChildren(el("p", "p-card-name", t("code.05")));
-      },
-      () => {
-        card.replaceChildren(el("p", "p-card-name", t("live.error")));
-      },
-    );
+function notice(title: string, body: string, note?: string): void {
+  const overlay = document.querySelector<HTMLElement>(".p-overlay")!;
+  const { root: sheetRoot, body: wrap } = makeSheet(true);
+  let dialog: Dialog | null = null;
+  wrap.append(el("p", "p-title", title), el("p", "p-body", body));
+  if (note) wrap.append(el("p", "p-note", note));
+  wrap.append(button("p-btn", t("mine.05"), () => dialog?.close()));
+  overlay.replaceChildren(sheetRoot);
+  dialog = openDialog(wrap, {
+    label: title,
+    onClose: () => {
+      if (sheetRoot.isConnected) overlay.replaceChildren();
+    },
   });
-  send.disabled = true;
-
-  const actions = el("div", "p-actions");
-  actions.append(send, button("p-btn p-btn-quiet", t("pond.37"), () => card.remove()));
-  card.append(reasons, note.wrap, actions);
 }
 
 async function main(): Promise<void> {
@@ -2012,25 +2050,21 @@ async function main(): Promise<void> {
    * `/e/<key>` is the private link — the only credential a duck has, and
    * the whole reason coming back is worth doing.
    *
-   * ══ REMEMBER IT, AND LAND ON THE POND ══
-   * Two things were wrong here, and they had the same cause: this route
-   * treated the key as an argument to one screen rather than as the answer
-   * to "whose duck is this browser holding".
+   * ══ THE LINK ANSWERS "WHOSE DUCK IS THIS BROWSER HOLDING" ══
+   * The key used to be an argument to one screen, remembered only by the
+   * release flow. So a private link opened anywhere else (texted to
+   * yourself, opened on a laptop, after clearing Safari) told the pond
+   * nothing: no say button, no settings, no bumping. Reported exactly that
+   * way: "I can't bump other ducks or chat or jump to settings once I'm at
+   * the pond."
    *
-   * `rememberEditKey` was called in exactly ONE place — the release flow,
-   * when a duck is made in this browser. So a private link opened anywhere
-   * else did not tell the pond anything. And anywhere else is the whole
-   * point of the link: you text it to yourself, you open it on a laptop,
-   * you come back after clearing Safari. In all of those the pond had no
-   * idea you owned a duck, so the bar showed "tap a card to begin", there
-   * was no say button, no settings, and bumping was impossible — bump
-   * needs your key to prove the duck doing the bumping is yours.
-   *
-   * Reported exactly that way: "I can't bump other ducks or chat or jump
-   * to settings once I'm at the pond."
-   *
-   * So the key is remembered FIRST, before the pond is built, because the
-   * bar reads it while building.
+   * ══ CHECKED, THEN REMEMBERED ══
+   * The fix for that saved the key on sight, before anybody had asked
+   * whether it opened a duck. A mistyped or long-dead link then replaced a
+   * key that worked, and the bar offered say and settings for a duck that
+   * was not there. `adoptLinkKey` asks first: see my-duck.ts for the three
+   * answers and what each does to the saved key. The pond is built while
+   * that question is still out, and waits for it only before the bar.
    *
    * And the destination is the pond, not the settings form. The link is
    * the way back to the PLACE; settings is something you do once you are
@@ -2038,8 +2072,13 @@ async function main(): Promise<void> {
    * answering "take me back to my duck" with a page of fields.
    */
   if (b.view === "edit" && b.editKey) {
-    rememberEditKey(b.editKey);
-    await pondScreen({ mine: b.editKey });
+    const link = adoptLinkKey(b.editKey);
+    await pondScreen({ view: "pond", link });
+    if ((await link).dead) {
+      // Out of the address bar, so a reload is a pond and not this again.
+      history.replaceState(null, "", "/");
+      notice(t("live.nolink"), t("live.nolink.body"));
+    }
     return;
   }
 
@@ -2125,6 +2164,18 @@ async function main(): Promise<void> {
   }
 
   const root = document.querySelector<HTMLElement>(".p-overlay")!;
+
+  /*
+   * `/d/<name>` for a duck that is not there. The server has always said
+   * so (a 404, and `missing` in the bootstrap) and this file never read
+   * it: the link opened an ordinary pond, as though it had worked and the
+   * duck were somewhere in it.
+   */
+  if (b.missing && !root.hasChildNodes()) {
+    history.replaceState(null, "", "/");
+    notice(t("live.noduck"), t("live.noduck.body"));
+    return;
+  }
 
   if (outcome.kind === "claimed") {
     cardSetup({ root, onDone: () => root.replaceChildren() });
@@ -2221,11 +2272,6 @@ async function main(): Promise<void> {
        * the two causes a person can actually act on and tells them the
        * one thing to try.
        */
-      const { root: sheetRoot, body } = makeSheet(true);
-      body.append(
-        el("p", "p-title", t("live.claim.no")),
-        el("p", "p-body", t("live.claim.no.body")),
-      );
       /*
        * ══ NAME THE CARD ══
        * "this card is not one the pond knows" is true and useless. The
@@ -2238,11 +2284,13 @@ async function main(): Promise<void> {
        * find out was a database query.
        */
       const serial = url.searchParams.get("c");
-      if (serial && /^[A-Za-z0-9]{6,12}$/.test(serial)) {
-        body.append(el("p", "p-note", t("live.claim.no.card", { serial })));
-      }
-      body.append(button("p-btn", t("mine.05"), () => root.replaceChildren()));
-      root.replaceChildren(sheetRoot);
+      notice(
+        t("live.claim.no"),
+        t("live.claim.no.body"),
+        serial && /^[A-Za-z0-9]{6,12}$/.test(serial)
+          ? t("live.claim.no.card", { serial })
+          : undefined,
+      );
   }
 }
 

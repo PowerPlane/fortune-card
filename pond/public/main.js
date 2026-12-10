@@ -8,14 +8,16 @@
 // src/client/api.ts
 var BASE = "/api";
 var ApiError = class extends Error {
-  constructor(message, status, retryAfter = 0) {
+  constructor(message, status, retryAfter = 0, data = null) {
     super(message);
     this.status = status;
     this.retryAfter = retryAfter;
+    this.data = data;
     this.name = "ApiError";
   }
   status;
   retryAfter;
+  data;
 };
 async function request(path, init = {}) {
   let res;
@@ -38,7 +40,7 @@ async function request(path, init = {}) {
   }
   if (!res.ok) {
     const data = body ?? {};
-    throw new ApiError(data.error ?? `http ${res.status}`, res.status, data.retryAfter ?? 0);
+    throw new ApiError(data.error ?? `http ${res.status}`, res.status, data.retryAfter ?? 0, body);
   }
   return body;
 }
@@ -238,6 +240,14 @@ function recallEditKey() {
     return localStorage.getItem(KEY_STORE);
   } catch {
     return null;
+  }
+}
+function forgetEditKey(key) {
+  try {
+    if (key !== void 0 && localStorage.getItem(KEY_STORE) !== key) return;
+    localStorage.removeItem(KEY_STORE);
+    localStorage.removeItem(QUIET_UNTIL);
+  } catch {
   }
 }
 
@@ -1058,16 +1068,16 @@ function flameMask(key) {
   const mid = (minX + maxX) / 2;
   const half = Math.max(1, (maxX - minX) / 2);
   for (let x = minX; x <= maxX; x++) {
-    let top = -1;
+    let top2 = -1;
     for (let y = 0; y < FLAME_FIELD; y++) if (solid(x, y)) {
-      top = y;
+      top2 = y;
       break;
     }
-    if (top < 0) continue;
+    if (top2 < 0) continue;
     const bell = 1 - Math.pow(Math.abs(x - mid) / half, 1.7);
     const h = Math.round(bell * 7) + x * 7 % 3;
     for (let k = 1; k <= h; k++) {
-      const y = top - 1 - k;
+      const y = top2 - 1 - k;
       if (y >= 0) mask[y * FLAME_FIELD + x] = 1;
     }
   }
@@ -1115,8 +1125,8 @@ function hit(stickers, cx, cy, slack) {
     const def = STICKERS[s.id];
     if (!def) continue;
     const left = s.x - def.ax - slack;
-    const top = s.y - def.ay - slack;
-    if (cx >= left && cx < left + def.rows[0].length + slack * 2 && cy >= top && cy < top + def.rows.length + slack * 2) return i;
+    const top2 = s.y - def.ay - slack;
+    if (cx >= left && cx < left + def.rows[0].length + slack * 2 && cy >= top2 && cy < top2 + def.rows.length + slack * 2) return i;
   }
   return -1;
 }
@@ -1226,14 +1236,14 @@ var TAG = {
 };
 function drawTag(ctx, px, py, s) {
   if (s < TAG.MIN_CELL) return;
-  const top = Math.max(0, py + TAG.Y * s);
+  const top2 = Math.max(0, py + TAG.Y * s);
   ctx.fillStyle = TAG.BACK;
-  ctx.fillRect(px + TAG.X * s, top, TAG.W * s, TAG.H * s);
+  ctx.fillRect(px + TAG.X * s, top2, TAG.W * s, TAG.H * s);
   ctx.fillStyle = TAG.INK;
   ctx.font = `bold ${4 * s}px ${MONO}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(TAG.TEXT, px + (TAG.X + TAG.W / 2) * s, top + TAG.H / 2 * s);
+  ctx.fillText(TAG.TEXT, px + (TAG.X + TAG.W / 2) * s, top2 + TAG.H / 2 * s);
   ctx.textAlign = "start";
   ctx.textBaseline = "alphabetic";
 }
@@ -1457,6 +1467,21 @@ var LIVE_STRINGS = {
   "live.saved": "saved",
   "live.nolink": "That link does not open a duck",
   "live.nolink.body": "It may have been taken out, or the link may be incomplete.",
+  // A private link that works, on a day the pond cannot be reached. Not
+  // the same sentence as a dead link: nothing is wrong with the duck.
+  "live.mine.offline": "Could not reach your duck",
+  "live.mine.offline.body": "It is still in the pond. Check your connection and try again.",
+  "live.retry": "Try again",
+  // Button
+  // A public duck link (/d/<name>) that opens nothing.
+  "live.noduck": "That duck is not in the pond",
+  "live.noduck.body": "It may have been taken out, or the link may be mistyped.",
+  // A release the server refused for good. Pressing the button again
+  // cannot fix either of these, so neither offers it.
+  "live.expired": "That tap has expired",
+  "live.expired.body": "Your duck is still saved on this phone. Slide the coin in and tap your card again to finish it.",
+  "live.spent": "This tap already made a duck",
+  "live.spent.body": "One tap, one duck. Slide a coin in to make another.",
   // Deletion says what goes, in full, before the second tap. There is no
   // account to restore from and the private link dies with the duck.
   "live.remove.sure": "Take your duck out for good?",
@@ -1940,6 +1965,15 @@ var ZH_HANT = {
   "live.saved": "已儲存",
   "live.nolink": "這個連結打不開任何鴨子",
   "live.nolink.body": "可能已經被帶走了，或是連結不完整。",
+  "live.mine.offline": "現在連不到你的鴨子",
+  "live.mine.offline.body": "它還在池塘裡。確認一下網路，再試一次。",
+  "live.retry": "再試一次",
+  "live.noduck": "那隻鴨子不在池塘裡",
+  "live.noduck.body": "可能已經被帶走了，或是連結打錯了。",
+  "live.expired": "這次感應已經過期了",
+  "live.expired.body": "你的鴨子還存在這支手機裡。再投一次幣、感應卡片，就能把它完成。",
+  "live.spent": "這次感應已經放出一隻鴨子了",
+  "live.spent.body": "一次感應，一隻鴨子。再投一次幣就能再做一隻。",
   "live.remove.sure": "確定要把鴨子永遠帶走嗎？",
   "live.remove.yes": "好，帶走",
   "live.removed": "你的鴨子離開了",
@@ -2510,6 +2544,44 @@ async function resolveClaim(url, confirm = false) {
   }
 }
 
+// src/client/my-duck.ts
+function saysNoSuchDuck(err) {
+  return err instanceof ApiError && err.status === 404 && err.message === "not found";
+}
+async function checkKey(key) {
+  try {
+    const res = await api.mine(key);
+    const id = typeof res.duck?.id === "string" ? res.duck.id : null;
+    return id ? { state: "ok", id } : { state: "unknown" };
+  } catch (err) {
+    return saysNoSuchDuck(err) ? { state: "gone" } : { state: "unknown" };
+  }
+}
+async function adoptLinkKey(linkKey) {
+  const checked = await checkKey(linkKey);
+  if (checked.state === "ok") {
+    rememberEditKey(linkKey);
+    return { key: linkKey, id: checked.id, dead: false };
+  }
+  if (checked.state === "gone") {
+    forgetEditKey(linkKey);
+    return { key: recallEditKey(), id: null, dead: true };
+  }
+  if (recallEditKey() === null) rememberEditKey(linkKey);
+  return { key: recallEditKey(), id: null, dead: false };
+}
+async function resolveSavedKey() {
+  const key = recallEditKey();
+  if (!key) return { key: null, id: null };
+  const checked = await checkKey(key);
+  if (checked.state === "ok") return { key, id: checked.id };
+  if (checked.state === "gone") {
+    forgetEditKey(key);
+    return { key: null, id: null };
+  }
+  return { key, id: null };
+}
+
 // src/client/studio.ts
 var EDIT_CELL = 12;
 var SELECT_INK = "#0b3d52";
@@ -2880,30 +2952,45 @@ function since(created) {
 }
 function mineScreen(opts) {
   const { root: root2, editKey } = opts;
-  screen(root2, () => {
+  const loading = () => screen(root2, () => {
     root2.replaceChildren();
     root2.append(el("div", "p-screen p-centre").appendChild(el("p", "p-body", t("live.loading"))).parentElement);
   });
-  void (async () => {
+  loading();
+  const load = async () => {
     let duck;
     try {
       const res = await api.mine(editKey);
       duck = res.duck;
     } catch (err) {
+      const dead = saysNoSuchDuck(err);
+      if (dead) forgetEditKey(editKey);
       return screen(root2, () => {
         root2.replaceChildren();
         const { root: sheetRoot, body: wrap2 } = sheet(true);
         wrap2.append(
-          el("p", "p-title", t("live.nolink")),
-          el("p", "p-body", t("live.nolink.body")),
-          button("p-btn", t("mine.05"), opts.onPond)
+          el("p", "p-title", t(dead ? "live.nolink" : "live.mine.offline")),
+          el("p", "p-body", t(dead ? "live.nolink.body" : "live.mine.offline.body"))
         );
+        if (dead) {
+          wrap2.append(button("p-btn", t("mine.05"), opts.onPond));
+        } else {
+          const actions = el("div", "p-actions");
+          actions.append(
+            button("p-btn", t("live.retry"), () => {
+              loading();
+              void load();
+            }),
+            button("p-btn p-btn-quiet", t("mine.05"), opts.onPond)
+          );
+          wrap2.append(actions);
+        }
         root2.append(sheetRoot);
-        void err;
       });
     }
     view2(duck);
-  })();
+  };
+  void load();
   function preview(duck, size = 5) {
     const c = el("canvas", "p-preview");
     c.width = GRID * size;
@@ -3153,6 +3240,7 @@ function mineScreen(opts) {
             void api.remove(editKey).then(
               () => {
                 clearDraft();
+                forgetEditKey(editKey);
                 gone();
               },
               () => {
@@ -3255,6 +3343,101 @@ function mineScreen(opts) {
       root2.append(sheetRoot);
     });
   }
+}
+
+// src/client/overlay.ts
+var stack = [];
+var listening = false;
+var FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+function top() {
+  while (stack.length && !stack[stack.length - 1].node.isConnected) stack.pop();
+  return stack[stack.length - 1] ?? null;
+}
+function onKey(e) {
+  const open = top();
+  if (!open) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    open.close();
+    return;
+  }
+  if (e.key !== "Tab") return;
+  const stops = [...open.node.querySelectorAll(FOCUSABLE)];
+  if (stops.length === 0) {
+    e.preventDefault();
+    return;
+  }
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  const at = document.activeElement;
+  const inside = at instanceof Node && open.node.contains(at) && at !== open.node;
+  if (e.shiftKey && (!inside || at === first)) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && (!inside || at === last)) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+function openDialog(node, opts) {
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  node.setAttribute("role", "dialog");
+  node.setAttribute("aria-modal", "true");
+  node.setAttribute("aria-label", opts.label);
+  if (!node.hasAttribute("tabindex")) node.tabIndex = -1;
+  let closed = false;
+  const entry = {
+    node,
+    close: () => {
+      if (closed) return;
+      closed = true;
+      const at = stack.indexOf(entry);
+      if (at >= 0) stack.splice(at, 1);
+      opts.onClose();
+      if (opener?.isConnected && opener !== document.body) opener.focus({ preventScroll: true });
+    }
+  };
+  stack.push(entry);
+  if (!listening) {
+    listening = true;
+    document.addEventListener("keydown", onKey);
+  }
+  node.focus({ preventScroll: true });
+  return { close: entry.close };
+}
+
+// src/client/poller.ts
+function startPoller(run, everyMs, doc = document) {
+  let paused = false;
+  let missed = false;
+  const timer = setInterval(() => {
+    if (paused) return;
+    if (doc.hidden) {
+      missed = true;
+      return;
+    }
+    run();
+  }, everyMs);
+  const onVisibility = () => {
+    if (doc.hidden || paused || !missed) return;
+    missed = false;
+    run();
+  };
+  doc.addEventListener("visibilitychange", onVisibility);
+  return {
+    pause() {
+      paused = true;
+    },
+    resume() {
+      paused = false;
+      missed = false;
+      run();
+    },
+    stop() {
+      clearInterval(timer);
+      doc.removeEventListener("visibilitychange", onVisibility);
+    }
+  };
 }
 
 // src/client/camera.ts
@@ -3537,6 +3720,36 @@ function project(wx, wy, cam, renderCell, canvasW, canvasH, side) {
   };
 }
 
+// src/client/release-failure.ts
+function duckIn(data) {
+  const duck = data?.duck;
+  if (!duck) return null;
+  const { id, slug, editKey } = duck;
+  return typeof id === "string" && typeof slug === "string" && typeof editKey === "string" ? { id, slug, editKey } : null;
+}
+function classifyReleaseError(err) {
+  if (!(err instanceof ApiError)) return { kind: "error" };
+  if (err.status === 0) return { kind: "offline" };
+  if (err.status === 401) return { kind: "expired" };
+  if (err.status === 409) {
+    const duck = duckIn(err.data);
+    return duck ? { kind: "made", duck } : { kind: "spent" };
+  }
+  return { kind: "error" };
+}
+function failureView(kind) {
+  switch (kind) {
+    case "expired":
+      return { title: "live.expired", body: "live.expired.body", action: "pond" };
+    case "spent":
+      return { title: "live.spent", body: "live.spent.body", action: "pond" };
+    case "offline":
+      return { title: "live.offline", body: "live.offline.body", action: "retry" };
+    case "error":
+      return { title: "live.error", body: "live.error.body", action: "retry" };
+  }
+}
+
 // src/client/release-flow.ts
 function blankDraft() {
   return {
@@ -3739,26 +3952,33 @@ function releaseFlow(opts) {
     root2.append(sheetRoot);
     const { tint, stickers, paint } = toPayload(draft.studio);
     const contactValue = draft.contact.trim();
+    const landed = (made) => {
+      rememberEditKey(made.editKey);
+      clearDraft();
+      keep(made);
+      opts.onReleased(made);
+    };
     try {
-      const made = await api.release({
+      landed(await api.release({
         tint,
         stickers,
         paint,
         name: draft.name,
         message: draft.message,
         ...contactValue ? { contact: contactValue, scope: draft.scope } : {}
-      });
-      rememberEditKey(made.editKey);
-      clearDraft();
-      keep(made);
-      opts.onReleased(made);
+      }));
     } catch (err) {
-      const offline = err instanceof ApiError && err.status === 0;
-      status.textContent = offline ? t("live.offline") : t("live.error");
+      const failure = classifyReleaseError(err);
+      if (failure.kind === "made") {
+        landed(failure.duck);
+        return;
+      }
+      const say = failureView(failure.kind);
+      status.textContent = t(say.title);
       wrap2.append(
-        el("p", "p-body", offline ? t("live.offline.body") : t("live.error.body")),
+        el("p", "p-body", t(say.body)),
         el("div", "p-actions").appendChild(
-          button("p-btn", t("contact.07"), () => void release())
+          say.action === "retry" ? button("p-btn", t("contact.07"), () => void release()) : button("p-btn", t("mine.05"), opts.onBrowse)
         ).parentElement
       );
     }
@@ -3820,6 +4040,56 @@ function releaseFlow(opts) {
   const started = draft.name || draft.message || draft.studio.stickers.length || draft.studio.tint !== 0 || draft.studio.paint.some((v) => v !== 0);
   if (started) studio();
   else arrival2();
+}
+
+// src/client/report-sheet.ts
+function reportSheet(card, duckId, opts) {
+  const before = [...card.childNodes];
+  card.replaceChildren();
+  card.append(el("p", "p-card-name", t("pond.29")));
+  let reason = null;
+  const note = field({ label: t("pond.34"), placeholder: t("pond.35"), max: 200 });
+  const reasons = el("div", "p-actions");
+  const options = [
+    ["rude", t("pond.30")],
+    ["private", t("pond.31")],
+    ["spam", t("pond.32")],
+    ["other", t("pond.33")]
+  ];
+  const buttons = options.map(
+    ([value, label]) => button("p-chip", label, () => {
+      reason = value;
+      buttons.forEach((b, i) => b.classList.toggle("on", options[i][0] === value));
+      send.disabled = false;
+    })
+  );
+  buttons.forEach((b) => reasons.append(b));
+  const problem = el("p", "p-note", "");
+  problem.hidden = true;
+  const send = button("p-btn", t("pond.36"), () => {
+    if (!reason) return;
+    send.disabled = true;
+    problem.hidden = true;
+    void api.report(duckId, reason, note.input.value).then(
+      () => {
+        const done = el("div", "p-actions");
+        done.append(button("p-btn", t("pond.22"), opts.onClose));
+        card.replaceChildren(el("p", "p-card-name", t("code.05")), done);
+      },
+      (err) => {
+        problem.textContent = err instanceof ApiError && err.status === 0 ? t("live.offline") : t("live.error");
+        problem.hidden = false;
+        send.disabled = false;
+      }
+    );
+  });
+  send.disabled = true;
+  const actions = el("div", "p-actions");
+  actions.append(
+    send,
+    button("p-btn p-btn-quiet", t("pond.37"), () => card.replaceChildren(...before))
+  );
+  card.append(reasons, note.wrap, problem, actions);
 }
 
 // src/client/gestures.ts
@@ -4479,7 +4749,11 @@ var PondView = class {
         falling: old.falling,
         roomUntil: old.roomUntil,
         selfDirected: old.selfDirected,
-        mine: old.mine
+        // Either side can know. The pond learns which duck is yours from an
+        // async key lookup, AFTER the first list is on screen, and says so on
+        // the next list; taking only the old value threw that away, so a
+        // returning visitor never got the YOU tag and could bump themselves.
+        mine: fresh.mine || old.mine
       };
       for (const a of this.arrivals) if (a.duck.id === fresh.id) a.duck = merged;
       mergeFire(merged, fresh.fire, now);
@@ -5758,6 +6032,7 @@ async function pondScreen(bootstrap) {
     }
   };
   let mineId = null;
+  const holding = bootstrap.link ? bootstrap.link.then((held) => held.id || !held.key ? held : resolveSavedKey()) : resolveSavedKey();
   const refresh = async () => {
     try {
       const res = await api.pond();
@@ -5774,28 +6049,29 @@ async function pondScreen(bootstrap) {
     }
   };
   await refresh();
-  if (bootstrap.mine) {
-    void api.mine(bootstrap.mine).then(
-      (res) => {
-        const id = typeof res.duck?.id === "string" ? res.duck.id : null;
-        if (!id || gone) return;
-        mineId = id;
-        for (const d of ducks) if (d.id === id) d.mine = true;
-        view2.setDucks(ducks);
-        const found = view2.find(id);
+  const poller = startPoller(() => void refresh(), 2e4);
+  const pausePolling = () => poller.pause();
+  const resumePolling = () => poller.resume();
+  {
+    const held = await holding;
+    if (held.id) {
+      mineId = held.id;
+      for (const d of ducks) if (d.id === held.id) d.mine = true;
+      view2.setDucks(ducks);
+      syncSr();
+      if (bootstrap.link) {
+        const found = view2.find(held.id);
         if (found) view2.camera.snap({ x: found.wx, y: found.wy });
-      },
-      // A link that no longer resolves is a duck that was taken out. The
-      // pond is still the right place to be standing.
-      () => {
       }
-    );
+    }
   }
   const hasDuck = () => recallEditKey();
+  let ctaAsk = 0;
   async function syncCta() {
+    const ask = ++ctaAsk;
     cta.replaceChildren();
     const session2 = await api.session(hasDuck()).catch(() => ({ active: false }));
-    buildCta(session2);
+    if (ask === ctaAsk) buildCta(session2);
     return session2;
   }
   let releasing = false;
@@ -5984,7 +6260,8 @@ async function pondScreen(bootstrap) {
   }
   function openSay() {
     const { root: sheetRoot, body: wrap2 } = floater();
-    const close = () => overlay.replaceChildren();
+    let dialog = null;
+    const close = () => dialog?.close();
     wrap2.append(
       el2("h2", "p-title", t("say.02")),
       el2("p", "p-body", t("say.03"))
@@ -6026,21 +6303,16 @@ async function pondScreen(bootstrap) {
     actions.append(send, button("p-btn p-btn-quiet", t("say.06"), close));
     wrap2.append(input.wrap, note, actions);
     overlay.replaceChildren(sheetRoot);
+    dialog = openDialog(wrap2, {
+      label: t("say.02"),
+      onClose: () => {
+        if (sheetRoot.isConnected) overlay.replaceChildren();
+      }
+    });
     input.input.focus();
   }
   const session = await syncCta();
   if (bootstrap.duck) view2.lookAt(bootstrap.duck.id, true);
-  let polling = true;
-  function pausePolling() {
-    polling = false;
-  }
-  function resumePolling() {
-    polling = true;
-    void refresh();
-  }
-  const poll = window.setInterval(() => {
-    if (polling) void refresh();
-  }, 2e4);
   const tapped = new URL(location.href);
   if (tapped.searchParams.has("d") && bootstrap.arrive !== false && session?.active && !session.spent && loadDraft() === null) {
     tapped.searchParams.delete("d");
@@ -6050,7 +6322,7 @@ async function pondScreen(bootstrap) {
   teardown = () => {
     gone = true;
     clearInterval(zoomPoll);
-    clearInterval(poll);
+    poller.stop();
     unwatchSize();
     view2.stop();
     teardown = null;
@@ -6088,9 +6360,15 @@ function openDuckCard(view2, duck) {
   const scrim = el2("div", "p-scrim");
   const panel = el2("div", "p-card");
   const card = el2("div", "p-card-body");
+  let dialog = null;
+  const from = document.activeElement;
+  const fromList = from instanceof HTMLElement && from.classList.contains("p-sr-btn");
   const dismiss = () => {
-    panel.remove();
-    scrim.remove();
+    if (dialog) dialog.close();
+    else {
+      panel.remove();
+      scrim.remove();
+    }
   };
   scrim.addEventListener("click", dismiss);
   const THUMB_CSS = 72;
@@ -6215,58 +6493,56 @@ function openDuckCard(view2, duck) {
     actions.append(needsDuck);
   }
   if (!duck.mine) {
-    actions.append(button("p-card-btn p-card-btn-danger", t("pond.39"), () => reportSheet(card, duck)));
+    actions.append(button("p-card-btn p-card-btn-danger", t("pond.39"), () => {
+      reportSheet(card, duck.id, { onClose: dismiss });
+      panel.focus({ preventScroll: true });
+    }));
   }
   card.append(actions);
   const close = button("p-card-x", "✕", dismiss, t("pond.23"));
   card.append(close);
   panel.append(ditherEdge(), card);
   root.append(scrim, panel);
+  dialog = openDialog(panel, {
+    label: t("live.sr.duck", {
+      name: duck.name || t("live.sr.anon"),
+      fortune: fortuneTitle(duck.fortune)
+    }),
+    onClose: () => {
+      panel.remove();
+      scrim.remove();
+      if (fromList && !from.isConnected) {
+        document.querySelector(`.p-sr-btn[data-duck="${CSS.escape(duck.id)}"]`)?.focus({ preventScroll: true });
+      }
+    }
+  });
   view2.lookAtAbove(duck.id, window.innerHeight - panel.getBoundingClientRect().top);
 }
-function reportSheet(card, duck) {
-  card.replaceChildren();
-  card.append(el2("p", "p-card-name", t("pond.29")));
-  let reason = null;
-  const note = field({ label: t("pond.34"), placeholder: t("pond.35"), max: 200 });
-  const reasons = el2("div", "p-actions");
-  const options = [
-    ["rude", t("pond.30")],
-    ["private", t("pond.31")],
-    ["spam", t("pond.32")],
-    ["other", t("pond.33")]
-  ];
-  const buttons = options.map(
-    ([value, label]) => button("p-chip", label, () => {
-      reason = value;
-      buttons.forEach((b, i) => b.classList.toggle("on", options[i][0] === value));
-      send.disabled = false;
-    })
-  );
-  buttons.forEach((b) => reasons.append(b));
-  const send = button("p-btn", t("pond.36"), () => {
-    if (!reason) return;
-    send.disabled = true;
-    void api.report(duck.id, reason, note.input.value).then(
-      () => {
-        card.replaceChildren(el2("p", "p-card-name", t("code.05")));
-      },
-      () => {
-        card.replaceChildren(el2("p", "p-card-name", t("live.error")));
-      }
-    );
+function notice(title, body, note) {
+  const overlay = document.querySelector(".p-overlay");
+  const { root: sheetRoot, body: wrap2 } = sheet(true);
+  let dialog = null;
+  wrap2.append(el2("p", "p-title", title), el2("p", "p-body", body));
+  if (note) wrap2.append(el2("p", "p-note", note));
+  wrap2.append(button("p-btn", t("mine.05"), () => dialog?.close()));
+  overlay.replaceChildren(sheetRoot);
+  dialog = openDialog(wrap2, {
+    label: title,
+    onClose: () => {
+      if (sheetRoot.isConnected) overlay.replaceChildren();
+    }
   });
-  send.disabled = true;
-  const actions = el2("div", "p-actions");
-  actions.append(send, button("p-btn p-btn-quiet", t("pond.37"), () => card.remove()));
-  card.append(reasons, note.wrap, actions);
 }
 async function main() {
   const b = boot();
   setLang(document.documentElement.lang || "en");
   if (b.view === "edit" && b.editKey) {
-    rememberEditKey(b.editKey);
-    await pondScreen({ mine: b.editKey });
+    const link = adoptLinkKey(b.editKey);
+    await pondScreen({ view: "pond", link });
+    if ((await link).dead) {
+      history.replaceState(null, "", "/");
+      notice(t("live.nolink"), t("live.nolink.body"));
+    }
     return;
   }
   const url = new URL(location.href);
@@ -6285,6 +6561,11 @@ async function main() {
     history.replaceState(null, "", url.pathname);
   }
   const root2 = document.querySelector(".p-overlay");
+  if (b.missing && !root2.hasChildNodes()) {
+    history.replaceState(null, "", "/");
+    notice(t("live.noduck"), t("live.noduck.body"));
+    return;
+  }
   if (outcome.kind === "claimed") {
     cardSetup({ root: root2, onDone: () => root2.replaceChildren() });
     return;
@@ -6325,17 +6606,12 @@ async function main() {
     return;
   }
   if (outcome.kind === "refused" && Number(url.searchParams.get("d") ?? 0) < 1) {
-    const { root: sheetRoot, body } = sheet(true);
-    body.append(
-      el2("p", "p-title", t("live.claim.no")),
-      el2("p", "p-body", t("live.claim.no.body"))
-    );
     const serial = url.searchParams.get("c");
-    if (serial && /^[A-Za-z0-9]{6,12}$/.test(serial)) {
-      body.append(el2("p", "p-note", t("live.claim.no.card", { serial })));
-    }
-    body.append(button("p-btn", t("mine.05"), () => root2.replaceChildren()));
-    root2.replaceChildren(sheetRoot);
+    notice(
+      t("live.claim.no"),
+      t("live.claim.no.body"),
+      serial && /^[A-Za-z0-9]{6,12}$/.test(serial) ? t("live.claim.no.card", { serial }) : void 0
+    );
   }
 }
 void main();

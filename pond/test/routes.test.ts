@@ -244,6 +244,65 @@ describe("a tap becomes a session, exactly once", () => {
     expect(await count(e.DB, `SELECT COUNT(*) AS n FROM ducks`)).toBe(1);
   });
 
+  /*
+   * A phone on a train: the release reaches the server, the answer never
+   * reaches the phone. The duck is in the pond and the only copy of its key
+   * was in a response that got lost. The retry is refused, correctly, and
+   * the refusal now says which duck this session already made, so the
+   * browser that made it can still be handed its link.
+   */
+  it("tells a retried release which duck this session already made", async () => {
+    const e = await env();
+    const v = new Visitor(e);
+    const first = await release(v);
+
+    const again = await v.post("/api/duck", {
+      tint: 0, stickers: [], paint: "", name: "", message: "",
+    });
+    expect(again.status).toBe(409);
+    const body = (await again.json()) as { error: string; duck?: Released };
+    expect(body.error).toBe("already released");
+    expect(body.duck).toEqual({ id: first.id, slug: first.slug, editKey: first.editKey });
+    expect(await count(e.DB, `SELECT COUNT(*) AS n FROM ducks`)).toBe(1);
+  });
+
+  /*
+   * A pin, not a fix: the browser forgets a saved key only on these exact
+   * words (`saysNoSuchDuck` in my-duck.ts), so that a host error page with
+   * the same status cannot talk it out of a key. If the wording changes
+   * here, a dead key stops being forgotten; this is the alarm.
+   */
+  it("says 'not found', in those words, for a key that opens no duck", async () => {
+    const e = await env();
+    const res = await new Visitor(e).api(`/api/duck/${"z".repeat(32)}`);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "not found" });
+  });
+
+  it("names no duck to a different browser, or once the duck is gone", async () => {
+    const e = await env();
+    const v = new Visitor(e);
+    const first = await release(v);
+
+    // Somebody else, with their own session, learns nothing about it.
+    const other = new Visitor(e);
+    await release(other);
+    const theirs = (await (await other.post("/api/duck", {
+      tint: 0, stickers: [], paint: "", name: "", message: "",
+    })).json()) as { duck?: Released };
+    expect(theirs.duck?.id).not.toBe(first.id);
+
+    // Taken out: whatever the answer is now, it never names the duck that
+    // is gone. (The deletion trigger frees the session, so today this is a
+    // fresh release; that is the schema's decision, not this test's.)
+    await v.api(`/api/duck/${first.editKey}`, { method: "DELETE" });
+    const after = (await (await v.post("/api/duck", {
+      tint: 0, stickers: [], paint: "", name: "", message: "",
+    })).json()) as { id?: string; duck?: Released };
+    expect(after.duck).toBeUndefined();
+    expect(after.id).not.toBe(first.id);
+  });
+
   it("takes the fortune from the session, never from the client", async () => {
     const e = await env();
     const v = new Visitor(e);
@@ -2218,5 +2277,22 @@ describe("an empty edit key is not a credential", () => {
     const after = await v.json<{ keeper: string; duckSlug: string | null }>("/api/keeper");
     expect(after.duckSlug, "the link is gone").toBe(null);
     expect(after.keeper, "and the name is not").toBe("Ayla");
+  });
+});
+
+describe("two submits from one session", () => {
+  it("make one duck, and both answers lead to it", async () => {
+    const e = await env();
+    const v = new Visitor(e);
+    await v.tap("?d=1");
+    const payload = { tint: 1, stickers: [], paint: "", name: "Twice", message: "" };
+
+    const [a, b] = await Promise.all([v.post("/api/duck", payload), v.post("/api/duck", payload)]);
+    expect([a.status, b.status].sort()).toEqual([201, 409]);
+
+    const made = (await (a.status === 201 ? a : b).json()) as Released;
+    const refused = (await (a.status === 201 ? b : a).json()) as { duck?: Released };
+    expect(refused.duck).toEqual({ id: made.id, slug: made.slug, editKey: made.editKey });
+    expect(await count(e.DB, `SELECT COUNT(*) AS n FROM ducks`)).toBe(1);
   });
 });

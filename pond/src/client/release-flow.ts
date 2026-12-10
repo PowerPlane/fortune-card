@@ -14,8 +14,9 @@
  * duck in the pond that nobody can edit or remove.
  */
 
-import { ApiError, api, clearDraft, loadDraft, rememberEditKey, saveDraft } from "./api.js";
+import { api, clearDraft, loadDraft, rememberEditKey, saveDraft } from "./api.js";
 import type { ContactScope } from "./api.js";
+import { classifyReleaseError, failureView } from "./release-failure.js";
 import { GRID, decodePaint } from "./codec.js";
 import {
   button, el, field, nav as navStrip, screen, sheet, spacer, view, copyText,
@@ -406,14 +407,12 @@ export function releaseFlow(opts: FlowOptions): void {
     const { tint, stickers, paint } = toPayload(draft.studio);
     const contactValue = draft.contact.trim();
 
-    try {
-      const made = await api.release({
-        tint, stickers, paint,
-        name: draft.name,
-        message: draft.message,
-        ...(contactValue ? { contact: contactValue, scope: draft.scope } : {}),
-      });
-
+    /*
+     * The duck exists. Shared by the two ways of finding that out: the
+     * server saying so, and the server refusing a second try while naming
+     * the duck the first try made.
+     */
+    const landed = (made: ReleaseResult): void => {
       // BEFORE anything else, and before the next screen renders: this is
       // the only credential that will ever exist for this duck, and a crash
       // between here and the keep screen would strand it in the pond with
@@ -433,18 +432,42 @@ export function releaseFlow(opts: FlowOptions): void {
        */
       keep(made);
       opts.onReleased(made);
+    };
+
+    try {
+      landed(await api.release({
+        tint, stickers, paint,
+        name: draft.name,
+        message: draft.message,
+        ...(contactValue ? { contact: contactValue, scope: draft.scope } : {}),
+      }));
     } catch (err) {
-      // Nothing is cleared — the draft is still there, and the button
-      // simply comes back. Offline is a different sentence from broken.
-      // Offline is a different sentence from broken, and both need to say
-      // that the duck survived — which it did: `clearDraft()` is above the
-      // catch, so nothing has been thrown away.
-      const offline = err instanceof ApiError && err.status === 0;
-      status.textContent = offline ? t("live.offline") : t("live.error");
+      const failure = classifyReleaseError(err);
+
+      /*
+       * ══ A LOST ANSWER IS NOT A LOST DUCK ══
+       * The release went through and the reply never arrived, so the
+       * button came back and the second press was refused: "already
+       * released". The duck was in the pond and its only key had been
+       * dropped on the floor. The refusal now names the duck this session
+       * made, and that is simply the success it always was.
+       */
+      if (failure.kind === "made") {
+        landed(failure.duck);
+        return;
+      }
+
+      // Nothing is cleared: the draft is still there. Which sentence, and
+      // whether the button comes back, depends on whether pressing it
+      // again could ever work. See release-failure.ts.
+      const say = failureView(failure.kind);
+      status.textContent = t(say.title);
       wrap.append(
-        el("p", "p-body", offline ? t("live.offline.body") : t("live.error.body")),
+        el("p", "p-body", t(say.body)),
         el("div", "p-actions").appendChild(
-          button("p-btn", t("contact.07"), () => void release()),
+          say.action === "retry"
+            ? button("p-btn", t("contact.07"), () => void release())
+            : button("p-btn", t("mine.05"), opts.onBrowse),
         ).parentElement!,
       );
     }

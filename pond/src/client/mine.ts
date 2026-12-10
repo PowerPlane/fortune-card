@@ -13,7 +13,7 @@
  * see the trigger in 0001_init.sql — and it says so before asking.
  */
 
-import { ApiError, api, clearDraft } from "./api.js";
+import { ApiError, api, clearDraft, forgetEditKey } from "./api.js";
 import {
   button, el, field, nav as navStrip, screen, sheet, spacer, view as fullView, copyText,
 } from "./dom.js";
@@ -22,6 +22,7 @@ import { drawDuck } from "./render.js";
 import { GRID, decodePaint } from "./codec.js";
 import { SLUG_MAX, SLUG_MIN } from "./slug-limits.js";
 import { cardSetup } from "./keeper.js";
+import { saysNoSuchDuck } from "./my-duck.js";
 import { studioScreen, toPayload } from "./studio.js";
 import { t } from "./strings.js";
 import type { PondDuck } from "./types.js";
@@ -53,31 +54,54 @@ function since(created: number): string {
 export function mineScreen(opts: MineOptions): void {
   const { root, editKey } = opts;
 
-  screen(root, () => {
+  const loading = (): void => screen(root, () => {
     root.replaceChildren();
     root.append(el("div", "p-screen p-centre").appendChild(el("p", "p-body", t("live.loading"))).parentElement!);
   });
+  loading();
 
-  void (async () => {
+  /*
+   * ══ "NO SUCH DUCK" AND "NO ANSWER" ARE DIFFERENT SCREENS ══
+   * Every failure here used to say "That link does not open a duck". On a
+   * train, that told somebody their duck had been deleted. Only a 404 is
+   * the pond saying so; then the key is dead and is forgotten, so the bar
+   * behind this screen stops offering a duck. Anything else is no answer:
+   * the key is kept, and the same screen offers to ask again.
+   */
+  const load = async (): Promise<void> => {
     let duck: PondDuck;
     try {
       const res = await api.mine(editKey);
       duck = res.duck as unknown as PondDuck;
     } catch (err) {
+      const dead = saysNoSuchDuck(err);
+      if (dead) forgetEditKey(editKey);
       return screen(root, () => {
         root.replaceChildren();
         const { root: sheetRoot, body: wrap } = sheet(true);
         wrap.append(
-          el("p", "p-title", t("live.nolink")),
-          el("p", "p-body", t("live.nolink.body")),
-          button("p-btn", t("mine.05"), opts.onPond),
+          el("p", "p-title", t(dead ? "live.nolink" : "live.mine.offline")),
+          el("p", "p-body", t(dead ? "live.nolink.body" : "live.mine.offline.body")),
         );
+        if (dead) {
+          wrap.append(button("p-btn", t("mine.05"), opts.onPond));
+        } else {
+          const actions = el("div", "p-actions");
+          actions.append(
+            button("p-btn", t("live.retry"), () => {
+              loading();
+              void load();
+            }),
+            button("p-btn p-btn-quiet", t("mine.05"), opts.onPond),
+          );
+          wrap.append(actions);
+        }
         root.append(sheetRoot);
-        void err;
       });
     }
     view(duck);
-  })();
+  };
+  void load();
 
   function preview(duck: PondDuck, size = 5): HTMLCanvasElement {
     const c = el("canvas", "p-preview");
@@ -469,7 +493,14 @@ export function mineScreen(opts: MineOptions): void {
         confirm.append(
           button("p-btn p-btn-danger", t("live.remove.yes"), () => {
             void api.remove(editKey).then(
-              () => { clearDraft(); gone(); },
+              () => {
+                clearDraft();
+                // The key opened this duck and nothing else. Left saved,
+                // the pond went on showing say and settings for a duck
+                // that was no longer there.
+                forgetEditKey(editKey);
+                gone();
+              },
               () => { danger.replaceChildren(el("p", "p-note", t("live.error"))); },
             );
           }),

@@ -154,10 +154,18 @@ async function capture(name) {
    */
   const shot = async (page, slug, { mask = [], only = null } = {}) => {
     n += 1;
-    const file = `${String(n).padStart(2, "0")}-${slug}.png`;
-    const target = only ? page.locator(only).first() : page;
-    await target.screenshot({
+    const file = `${slug}.png`;
+    let clip;
+    if (only) {
+      // Two pixels in from the top: a sheet's dithered edge overlaps its
+      // body there, and the water (with a randomly placed new duck in it)
+      // shows through the gaps.
+      const box = await page.locator(only).first().boundingBox();
+      clip = { x: box.x, y: box.y + 2, width: box.width, height: box.height - 2 };
+    }
+    await page.screenshot({
       path: join(dir, file),
+      clip,
       mask: mask.map((selector) => page.locator(selector)),
       maskColor: "#ff00ff",
     });
@@ -172,35 +180,35 @@ async function capture(name) {
       const { context, page } = await pinned(browser);
       await page.goto(`${BASE}/`);
       await settle(page);
-      await shot(page, "pond-visitor");
+      await shot(page, "01-pond-visitor");
 
       await press(page, '.p-sr-btn[data-duck="seedduck02"]');
       await settle(page, 2000);
-      await shot(page, "duck-card");
+      await shot(page, "02-duck-card");
 
       await byText(page, "Report").click();
       await settle(page, 500);
-      await shot(page, "report-sheet");
+      await shot(page, "03-report-sheet");
 
       await page.goto(`${BASE}/d/dev-duck`);
       await settle(page);
-      await shot(page, "duck-page");
+      await shot(page, "04-duck-page");
 
       await page.goto(`${BASE}/d/not-a-duck`);
       await settle(page);
-      await shot(page, "duck-missing");
+      await shot(page, "05-duck-missing");
 
       await page.goto(`${BASE}/e/${"x".repeat(32)}`);
       await settle(page);
-      await shot(page, "private-link-dead");
+      await shot(page, "06-private-link-dead");
 
       await page.goto(`${BASE}/pondkeeper`);
       await settle(page, 500);
-      await shot(page, "admin-login");
+      await shot(page, "07-admin-login");
 
       await page.goto(`${BASE}/flash`);
       await settle(page, 500);
-      await shot(page, "flash");
+      await shot(page, "08-flash");
       await context.close();
     }
 
@@ -209,10 +217,10 @@ async function capture(name) {
       const { context, page } = await pinned(browser, "zh-TW");
       await page.goto(`${BASE}/`);
       await settle(page);
-      await shot(page, "pond-visitor-zh");
+      await shot(page, "09-pond-visitor-zh");
       await press(page, '.p-sr-btn[data-duck="seedduck05"]');
       await settle(page, 2000);
-      await shot(page, "duck-card-zh");
+      await shot(page, "10-duck-card-zh");
       await context.close();
     }
 
@@ -221,30 +229,60 @@ async function capture(name) {
       const { context, page } = await pinned(browser);
       await page.goto(`${BASE}/e/${SEED_KEY}`);
       await settle(page);
-      await shot(page, "private-link-pond");
+      await shot(page, "11-private-link-pond");
 
       await press(page, '.p-sr-btn[data-duck="seedduck01"]');
       await settle(page, 2000);
-      await shot(page, "own-duck-card");
+      await shot(page, "12-own-duck-card");
       await press(page, ".p-card-x");
       await settle(page, 500);
 
       await page.getByRole("button", { name: "Say something" }).first().click();
       await settle(page, 500);
-      await shot(page, "say-composer");
+      await shot(page, "13-say-composer");
       await byText(page, "Not now").click();
       await settle(page, 500);
 
       await page.getByRole("button", { name: "Your duck settings" }).first().click();
       await settle(page, 2000);
-      await shot(page, "your-duck-settings");
+      await shot(page, "14-your-duck-settings");
 
       // A plain return visit: the key is in storage, the URL says nothing.
       await page.goto(`${BASE}/`);
       await settle(page);
       await press(page, '.p-sr-btn[data-duck="seedduck01"]');
       await settle(page, 2000);
-      await shot(page, "own-duck-card-return-visit");
+      await shot(page, "15-own-duck-card-return-visit");
+      await context.close();
+    }
+
+    /*
+     * ── the states that are easy to break ─────────────────────────────────
+     * The ways out of a sheet, and the days the network lets somebody down.
+     * Numbered after everything else so the older numbers never move, and
+     * walked HERE, before any coin is spent: a released duck lands somewhere
+     * random, and every whole-page picture after it would differ run to run.
+     */
+    {
+      const { context, page } = await pinned(browser);
+      await page.goto(`${BASE}/`);
+      await settle(page);
+      await press(page, '.p-sr-btn[data-duck="seedduck03"]');
+      await settle(page, 2000);
+      await byText(page, "Report").click();
+      await settle(page, 500);
+      await byText(page, "Cancel").click();
+      await settle(page, 500);
+      await shot(page, "22-report-cancelled");
+
+      await byText(page, "Report").click();
+      await byText(page, "Spam").click();
+      await byText(page, "Send report").click();
+      await settle(page, 500);
+      await shot(page, "23-report-sent");
+      await page.keyboard.press("Escape");
+      await settle(page, 500);
+      await shot(page, "24-card-closed-by-escape");
       await context.close();
     }
 
@@ -253,31 +291,99 @@ async function capture(name) {
       const { context, page } = await pinned(browser);
       await page.goto(`${BASE}/?d=1`);
       await settle(page, 6000);
-      await shot(page, "arrival");
+      await shot(page, "16-arrival");
 
       await byText(page, "Decorate it").click();
       await settle(page, 1000);
-      await shot(page, "studio");
+      await shot(page, "17-studio");
 
       await byText(page, "Skip").click();
       await settle(page, 1000);
       await page.getByPlaceholder("Sam").fill("Shot");
       await page.getByPlaceholder("Say something").fill("made by the screenshot run");
       await settle(page, 500);
-      await shot(page, "sign");
+      await shot(page, "18-sign");
 
       await byText(page, "Next").click();
       await settle(page, 1000);
-      await shot(page, "contact");
+      await shot(page, "19-contact");
 
       await byText(page, "Release my duck").click();
       await settle(page, 6000);
       // The duck's id, key and landing spot are the server's random numbers.
-      await shot(page, "keep-the-link", { only: ".p-sheet-body", mask: [".p-link"] });
+      await shot(page, "20-keep-the-link", { only: ".p-sheet-body", mask: [".p-link"] });
 
       await byText(page, "Done").click();
       await settle(page, 3000);
-      await shot(page, "pond-bar-after-release", { only: ".p-cta" });
+      await shot(page, "21-pond-bar-after-release", { only: ".p-cta" });
+      await context.close();
+    }
+
+    // A coin whose session ran out while the duck was being decorated.
+    {
+      const { context, page } = await pinned(browser);
+      await page.goto(`${BASE}/?d=2`);
+      await settle(page, 6000);
+      await byText(page, "Decorate it").click();
+      await settle(page, 1000);
+      await byText(page, "Skip").click();
+      await settle(page, 1000);
+      await byText(page, "Next").click();
+      await settle(page, 1000);
+      await context.clearCookies();
+      await byText(page, "Release my duck").click();
+      await settle(page, 2000);
+      await shot(page, "25-release-expired", { only: ".p-sheet-body" });
+      await context.close();
+    }
+
+    // A release that went through, and an answer that never came back.
+    {
+      const { context, page } = await pinned(browser);
+      await page.goto(`${BASE}/?d=3`);
+      await settle(page, 6000);
+      await byText(page, "Decorate it").click();
+      await settle(page, 1000);
+      await byText(page, "Skip").click();
+      await settle(page, 1000);
+      await byText(page, "Next").click();
+      await settle(page, 1000);
+      // The server makes the duck; the phone never hears about it.
+      await page.route("**/api/duck", async (route) => {
+        await route.fetch();
+        await route.abort("connectionreset");
+      });
+      await byText(page, "Release my duck").click();
+      await settle(page, 2000);
+      await shot(page, "26-release-answer-lost", { only: ".p-sheet-body" });
+      await page.unroute("**/api/duck");
+      await byText(page, "Release my duck").click();
+      await settle(page, 6000);
+      await shot(page, "27-release-second-try-lands", { only: ".p-sheet-body", mask: [".p-link"] });
+      await context.close();
+    }
+
+    // Your duck's settings with no signal, then taking the duck out.
+    {
+      const { context, page } = await pinned(browser);
+      await page.goto(`${BASE}/e/${SEED_KEY}`);
+      await settle(page);
+      await page.route(`**/api/duck/${SEED_KEY}`, (route) => route.abort("internetdisconnected"));
+      await page.getByRole("button", { name: "Your duck settings" }).first().click();
+      await settle(page, 2000);
+      // Ducks released earlier in this run are in the water by now, at
+      // random spots, so these two photograph the panel and the bar only.
+      await shot(page, "28-settings-no-signal", { only: ".p-sheet-body" });
+      await page.unroute(`**/api/duck/${SEED_KEY}`);
+      await byText(page, "Try again").click();
+      await settle(page, 2000);
+
+      await byText(page, "Take my duck out").click();
+      await byText(page, "Yes, take it out").click();
+      await settle(page, 1000);
+      await byText(page, "Back to the pond").click();
+      await settle(page, 2000);
+      await shot(page, "29-pond-after-taking-duck-out", { only: ".p-cta" });
       await context.close();
     }
   } finally {

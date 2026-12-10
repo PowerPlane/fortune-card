@@ -249,6 +249,9 @@ npm run screens -- compare before after
 `tools/screens.mjs` walks the pond on its own seeded database with the clock
 and the dice pinned, and saves one picture per screen. Two captures of the
 same code are identical pixel for pixel, so any difference is the change.
+Each picture carries its own number, so adding a screen never renames the
+others. Pictures taken after a duck is released show only the panel or the
+bar, because the new duck lands somewhere random in the water behind them.
 
 ---
 
