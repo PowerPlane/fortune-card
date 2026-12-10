@@ -1711,16 +1711,6 @@ describe("admin card tools", () => {
   const signed = (card: string, secret: Uint8Array) =>
     `?d=1&c=${card}&g=0000&t=${cardToken(secret, card, 0)}`;
 
-  const asAdmin = (e: Env, path: string, body: unknown) =>
-    handle(
-      new Request(`${ORIGIN}${path}`, {
-        method: "POST",
-        headers: { "content-type": "application/json", cookie: "" },
-        body: JSON.stringify(body),
-      }),
-      e,
-    );
-
   /** Signed in, since every admin route is behind the password. */
   async function admin(e: Env) {
     const v = new Visitor(e);

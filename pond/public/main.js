@@ -2354,6 +2354,23 @@ function startPoller(run, everyMs, doc = document) {
   };
 }
 
+// src/client/engine/world.ts
+function worldSide(frameSpritePx, ducks) {
+  return Math.max(frameSpritePx * 2.4, duckSpread(ducks));
+}
+function duckSpread(ducks) {
+  return Math.ceil(Math.sqrt(Math.max(ducks, 1)) * 34);
+}
+function wrapDelta(a, b, side) {
+  let d = (b - a) % side;
+  if (d > side / 2) d -= side;
+  if (d < -side / 2) d += side;
+  return d;
+}
+function wrap(v, side) {
+  return (v % side + side) % side;
+}
+
 // src/client/engine/camera.ts
 var CELLS2 = [2, 3, 4, 6, 8];
 var HOME_CELL = 4;
@@ -2370,21 +2387,6 @@ function easeInOutCubic(p) {
 }
 function easeOutCubic(p) {
   return 1 - Math.pow(1 - p, 3);
-}
-function worldSide(frameSpritePx, ducks) {
-  return Math.max(frameSpritePx * 2.4, duckSpread(ducks));
-}
-function duckSpread(ducks) {
-  return Math.ceil(Math.sqrt(Math.max(ducks, 1)) * 34);
-}
-function wrapDelta(a, b, side) {
-  let d = (b - a) % side;
-  if (d > side / 2) d -= side;
-  if (d < -side / 2) d += side;
-  return d;
-}
-function wrap(v, side) {
-  return (v % side + side) % side;
 }
 var PondCamera = class {
   constructor(cam = { x: 0, y: 0, cell: HOME_CELL }, side = 1) {
@@ -3013,9 +3015,7 @@ function petalsFrom(pixels, start, random = Math.random) {
 }
 var PETAL_SPEED = 2;
 
-// src/client/engine/pond-view.ts
-var WORLD_FPS = 12;
-var WORLD_MS = 1e3 / WORLD_FPS;
+// src/client/engine/placed.ts
 var SEPARATION = 30;
 function ignite(duck, ms, litAt, now = performance.now()) {
   duck.burning = true;
@@ -3033,6 +3033,64 @@ function mergeFire(duck, fire, now) {
   duck.burnUntil = void 0;
   duck.fireLitAt = void 0;
 }
+function hashId(id) {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) / 4294967296;
+}
+function placeDucks(ducks, side) {
+  const spread = Math.min(duckSpread(ducks.length), side);
+  const origin = (side - spread) / 2;
+  const placed = ducks.map((d) => {
+    const a = hashId(d.id);
+    const b = hashId(d.id + "y");
+    return {
+      ...d,
+      /*
+       * A duck arrives already alight if the server says so. `mergeFire`
+       * owns it from here; this is only the first reading.
+       *
+       * `Boolean(d.fire)`, never `d.fire !== null` — a MISSING field is not
+       * a fire. Written the other way, one stale cached response set every
+       * duck in the pond alight at once, because `undefined !== null`. The
+       * default for "I do not know" has to be the calm one.
+       */
+      burning: Boolean(d.fire),
+      burnUntil: d.fire ? performance.now() + d.fire.burnsFor * 1e3 : void 0,
+      fireLitAt: d.fire?.litAt,
+      wx: origin + a * spread,
+      wy: origin + b * spread,
+      flip: hashId(d.id + "f") > 0.5
+    };
+  });
+  for (let pass = 0; pass < 4; pass++) {
+    for (let i = 0; i < placed.length; i++) {
+      for (let j = i + 1; j < placed.length; j++) {
+        const a = placed[i];
+        const b = placed[j];
+        const dx = wrapDelta(a.wx, b.wx, side);
+        const dy = wrapDelta(a.wy, b.wy, side);
+        const dist = Math.hypot(dx, dy);
+        if (dist >= SEPARATION || dist === 0) continue;
+        const push = (SEPARATION - dist) / 2;
+        const ux = dx / dist;
+        const uy = dy / dist;
+        a.wx = wrap(a.wx - ux * push, side);
+        a.wy = wrap(a.wy - uy * push, side);
+        b.wx = wrap(b.wx + ux * push, side);
+        b.wy = wrap(b.wy + uy * push, side);
+      }
+    }
+  }
+  return placed;
+}
+
+// src/client/engine/pond-view.ts
+var WORLD_FPS = 12;
+var WORLD_MS = 1e3 / WORLD_FPS;
 var DART_MS = 420;
 var DART_STOP_SHORT = GRID2 * 0.7;
 var KNOCK_X = 3.6;
@@ -3078,64 +3136,6 @@ var GREAT_STREAMERS = SHOP_PAIR;
 var LOOK_DELAY_MS = 700;
 var LOOK_DELAY_GREAT_MS = 950;
 var SHOCKWAVE_FORCE = 2.6;
-function hashId(id) {
-  let h = 2166136261;
-  for (let i = 0; i < id.length; i++) {
-    h ^= id.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0) / 4294967296;
-}
-function placeDucks(ducks, side) {
-  const spread = Math.min(duckSpread(ducks.length), side);
-  const origin = (side - spread) / 2;
-  const placed = ducks.map((d) => {
-    const a = hashId(d.id);
-    const b = hashId(d.id + "y");
-    return {
-      ...d,
-      /*
-       * A duck arrives already alight if the server says so. `mergeFire`
-       * owns it from here; this is only the first reading.
-       *
-       * `Boolean(d.fire)`, never `d.fire !== null` — a MISSING field is not
-       * a fire. Written the other way, one stale cached response set every
-       * duck in the pond alight at once, because `undefined !== null`. The
-       * default for "I do not know" has to be the calm one.
-       */
-      burning: Boolean(d.fire),
-      burnUntil: d.fire ? performance.now() + d.fire.burnsFor * 1e3 : void 0,
-      fireLitAt: d.fire?.litAt,
-      wx: origin + a * spread,
-      wy: origin + b * spread,
-      flip: hashId(d.id + "f") > 0.5
-    };
-  });
-  for (let pass = 0; pass < 4; pass++) {
-    for (let i = 0; i < placed.length; i++) {
-      for (let j = i + 1; j < placed.length; j++) {
-        const a = placed[i];
-        const b = placed[j];
-        let dx = b.wx - a.wx;
-        let dy = b.wy - a.wy;
-        if (dx > side / 2) dx -= side;
-        if (dx < -side / 2) dx += side;
-        if (dy > side / 2) dy -= side;
-        if (dy < -side / 2) dy += side;
-        const dist = Math.hypot(dx, dy);
-        if (dist >= SEPARATION || dist === 0) continue;
-        const push = (SEPARATION - dist) / 2;
-        const ux = dx / dist;
-        const uy = dy / dist;
-        a.wx = wrap(a.wx - ux * push, side);
-        a.wy = wrap(a.wy - uy * push, side);
-        b.wx = wrap(b.wx + ux * push, side);
-        b.wy = wrap(b.wy + uy * push, side);
-      }
-    }
-  }
-  return placed;
-}
 var PondView = class {
   constructor(opts) {
     this.opts = opts;
@@ -3167,8 +3167,6 @@ var PondView = class {
   gatherAt = null;
   frame = 0;
   lastWorldTick = 0;
-  /** For the wander's dt. Clamped, so a backgrounded tab does not teleport. */
-  lastFrameAt = 0;
   lastDebug = 0;
   /** The active whistle, or null. Held as the predicate so the force field
    *  can ask it every tick rather than working from a stale snapshot. */
@@ -4073,9 +4071,46 @@ var PondView = class {
     }
     if (!anyOut) this.gatherAt = null;
   }
+  /**
+   * What is painted each frame, bottom first.
+   *
+   * ══ THE ORDER IS THE PICTURE ══
+   * Nothing in the pond is transparent and nothing is cleared, so what a
+   * frame looks like is decided entirely by what is painted over what.
+   * That order used to be the order of the paragraphs in one long method.
+   * It is a list now, so it can be read in one glance and added to in one
+   * line.
+   *
+   *   water    the dithered water, with ripples dithered INTO it before it
+   *            is blitted. It must be first: the water is opaque and its
+   *            blit is the only thing that clears the last frame.
+   *   shadows  whatever is still in the air casts one on the water.
+   *   ducks    back to front, each with its tag if it is yours.
+   *   effects  sparkles, petals and thrown pixels, over everything.
+   *
+   * Scenery, such as land around the pond, is a layer between water and
+   * shadows: over the water, under everything that floats or falls. There
+   * is none today and so no entry for it.
+   */
+  layers = [
+    { name: "water", paint: (p) => this.paintWater(p) },
+    { name: "shadows", paint: (p) => this.paintShadows(p) },
+    { name: "ducks", paint: (p) => this.paintDucks(p) },
+    { name: "effects", paint: (p) => this.paintEffects(p) }
+  ];
   draw(now) {
     const { canvas } = this.opts;
     const { renderCell, scale } = this.camera.frame();
+    const paint = { now, renderCell };
+    for (const layer of this.layers) layer.paint(paint);
+    this.ripples = this.ripples.filter((r) => now - r.t < RIPPLE_MS);
+    canvas.style.transform = `translate(-50%, -50%) scale(${scale})`;
+    this.opts.onDraw?.();
+  }
+  /** The water, and the ripples in it. */
+  paintWater(paint) {
+    const { now, renderCell } = paint;
+    const { canvas } = this.opts;
     const { ctx } = this;
     if (this.water) {
       this.fitWater(renderCell);
@@ -4098,6 +4133,11 @@ var PondView = class {
       }
       blitWater(ctx, water, canvas.width, canvas.height);
     }
+  }
+  paintShadows(paint) {
+    const { now, renderCell } = paint;
+    const { canvas } = this.opts;
+    const { ctx } = this;
     for (const a of this.arrivals) {
       const p = Math.min(1, (now - a.at) / FALL_MS);
       const r = SHADOW_MIN + p * SHADOW_GROWTH;
@@ -4135,6 +4175,11 @@ var PondView = class {
         }
       }
     }
+  }
+  paintDucks(paint) {
+    const { renderCell } = paint;
+    const { canvas } = this.opts;
+    const { ctx } = this;
     const sorted = [...this.ducks].filter((d) => !d.falling).sort((a, b) => a.wy - b.wy);
     for (const d of sorted) {
       const p = project(
@@ -4169,7 +4214,11 @@ var PondView = class {
       );
       if (d.mine) drawTag(ctx, p.x - 12 * renderCell, p.y - 12 * renderCell, renderCell);
     }
-    this.ripples = this.ripples.filter((r) => now - r.t < RIPPLE_MS);
+  }
+  paintEffects(paint) {
+    const { now, renderCell } = paint;
+    const { canvas } = this.opts;
+    const { ctx } = this;
     if (this.sparkles.length) {
       const t2 = now - this.sparkleStart;
       const reduced = prefersReducedMotion();
@@ -4222,8 +4271,6 @@ var PondView = class {
       ctx.fillStyle = p.colour;
       ctx.fillRect(at.x, at.y, renderCell, renderCell);
     }
-    canvas.style.transform = `translate(-50%, -50%) scale(${scale})`;
-    this.opts.onDraw?.();
   }
   /** Nearest duck within a forgiving radius. Front-most wins. */
   hitTest(wx, wy) {
@@ -5550,26 +5597,6 @@ function mineScreen(opts) {
     view2(duck);
   };
   void load();
-  function preview(duck, size = 5) {
-    const c = el("canvas", "p-preview");
-    c.width = GRID2 * size;
-    c.height = GRID2 * size;
-    const ctx = c.getContext("2d");
-    ctx.imageSmoothingEnabled = false;
-    drawDuck(
-      ctx,
-      {
-        fortune: duck.fortune,
-        tint: duck.tint,
-        paint: decodePaint(duck.paint),
-        stickers: duck.stickers
-      },
-      0,
-      0,
-      size
-    );
-    return c;
-  }
   function view2(duck) {
     screen(root, () => {
       root.replaceChildren();

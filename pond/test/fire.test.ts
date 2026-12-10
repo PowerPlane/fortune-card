@@ -13,7 +13,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { ignite, mergeFire, placeDucks, type Placed } from "../src/client/engine/pond-view.js";
+import { ignite, mergeFire, placeDucks, type Placed } from "../src/client/engine/placed.js";
 import { BAD_LUCK_BURN_MS } from "../src/client/engine/sparkle.js";
 
 /** A 凶 in the water. Only the fields the fire rules touch. */

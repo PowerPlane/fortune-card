@@ -18,8 +18,7 @@ import {
   button, el, field, nav as navStrip, screen, sheet, spacer, view as fullView, copyText,
 } from "../ui/dom.js";
 import { ORBIT_SIZE, STEP_MS, drawOrbit, type OrbitDuck } from "../engine/orbit.js";
-import { drawDuck } from "../engine/render.js";
-import { GRID, decodePaint } from "../core/codec.js";
+import { decodePaint } from "../core/codec.js";
 import { SLUG_MAX, SLUG_MIN } from "../core/slug-limits.js";
 import { cardSetup } from "./keeper.js";
 import { saysNoSuchDuck } from "../core/my-duck.js";
@@ -102,25 +101,6 @@ export function mineScreen(opts: MineOptions): void {
     view(duck);
   };
   void load();
-
-  function preview(duck: PondDuck, size = 5): HTMLCanvasElement {
-    const c = el("canvas", "p-preview");
-    c.width = GRID * size;
-    c.height = GRID * size;
-    const ctx = c.getContext("2d")!;
-    ctx.imageSmoothingEnabled = false;
-    drawDuck(
-      ctx,
-      {
-        fortune: duck.fortune,
-        tint: duck.tint,
-        paint: decodePaint(duck.paint),
-        stickers: duck.stickers,
-      },
-      0, 0, size,
-    );
-    return c;
-  }
 
   // ── 09 · your duck, later ─────────────────────────────────────────────
   /**

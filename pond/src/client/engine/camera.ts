@@ -15,7 +15,7 @@
  *     comes from rendering at the NEAREST integer and applying the leftover
  *     as a CSS scale.
  *  2. **The world wraps.** No edges, no clamping. Every distance measures
- *     the short way round.
+ *     the short way round. What "wraps" means in arithmetic is world.ts.
  *  3. **Position and zoom interpolate together**, one easing. Splitting them
  *     into "travel, then zoom" was tried, to work around a bug; it felt
  *     worse and the bug was the real problem.
@@ -39,7 +39,8 @@
  *               FLING_MAX_SCREEN_PX_PER_MS  the speed limit on a flick
  *               SETTLE_TAU                  pinch settling onto a rung
  *               OVERSCAN                    canvas margin beyond the frame
- *               worldSide / duckSpread      how big the pond is, and how
+ *
+ *   world.ts    worldSide / duckSpread      how big the pond is, and how
  *                                           far the ducks spread inside it
  *
  *   gestures.ts VELOCITY_WINDOW_MS          how far back a flick is measured
@@ -53,8 +54,10 @@
  * non-integers does — see rule 1.
  */
 
-/** Device pixels per sprite pixel. Integers only — see rule 1. */
 import { prefersReducedMotion } from "./viewport.js";
+import { wrap, wrapDelta } from "./world.js";
+
+/** Device pixels per sprite pixel. Integers only — see rule 1. */
 
 export const CELLS = [2, 3, 4, 6, 8] as const;
 export type Cell = (typeof CELLS)[number];
@@ -160,56 +163,6 @@ export function easeInOutCubic(p: number): number {
  */
 export function easeOutCubic(p: number): number {
   return 1 - Math.pow(1 - p, 3);
-}
-
-/**
- * How big the world is, in sprite pixels.
- *
- * More cards means a bigger pond, never a more crowded one. The 2.4× floor
- * exists so there is somewhere to drag to even when the pond is nearly
- * empty — without it the world equalled the frame at default zoom and
- * panning did nothing, which reads as broken rather than as "you have seen
- * it all".
- */
-export function worldSide(frameSpritePx: number, ducks: number): number {
-  return Math.max(frameSpritePx * 2.4, duckSpread(ducks));
-}
-
-/**
- * How far the POPULATION spreads, which is not the same as how far you can
- * pan.
- *
- * `worldSide` has a 2.4x floor so there is somewhere to drag to even when
- * the pond is nearly empty. Scattering ducks across all of that is a
- * different thing, and doing it put three ducks in a 1036-pixel world with
- * a 432-pixel window — an empty screen and no way to know which way to
- * look.
- *
- * So ducks occupy this much, centred, and the extra world is water around
- * them. More cards means a bigger pond, never a more crowded one; an empty
- * pond means a small crowd in a large lake, not three specks in a desert.
- */
-export function duckSpread(ducks: number): number {
-  return Math.ceil(Math.sqrt(Math.max(ducks, 1)) * 34);
-}
-
-/**
- * The shortest signed distance from `a` to `b` on a wrapping axis.
- *
- * This is what "the world wraps" actually means in arithmetic: a duck one
- * pixel off the left edge is one pixel away, not a world away. Every
- * distance in this file goes through here.
- */
-export function wrapDelta(a: number, b: number, side: number): number {
-  let d = (b - a) % side;
-  if (d > side / 2) d -= side;
-  if (d < -side / 2) d += side;
-  return d;
-}
-
-/** Bring a coordinate back into [0, side). Never clamps — see rule 2. */
-export function wrap(v: number, side: number): number {
-  return ((v % side) + side) % side;
 }
 
 export class PondCamera {

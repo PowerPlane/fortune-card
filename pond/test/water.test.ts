@@ -3,8 +3,8 @@
  * running anything.
  *
  * ══ WHY THIS IS A SOURCE TEST ══
- * The defect it guards is an ORDER of two statements inside `draw()`, and
- * `draw()` needs a real 2D context — jsdom has none, and adding a native
+ * The defect it guards is an ORDER of two statements inside the water
+ * layer of `draw()`, and drawing needs a real 2D context — jsdom has none, and adding a native
  * canvas to the test dependencies to assert a line order would be a large
  * price for a small check. `deploy-shape.test.ts` already establishes the
  * idiom here: when the thing that can be wrong is the shape of the source,
@@ -49,11 +49,11 @@ function methodBody(name: string): string {
 
 describe("the water buffer is sized before it is painted", () => {
   it("fits the buffer to the zoom before drawing into it", () => {
-    const body = methodBody("draw");
+    const body = methodBody("paintWater");
     const fit = body.indexOf("this.fitWater(");
     const paint = body.indexOf("drawWater(");
-    expect(fit, "draw() should fit the water buffer").toBeGreaterThan(-1);
-    expect(paint, "draw() should paint the water buffer").toBeGreaterThan(-1);
+    expect(fit, "the water layer should fit the water buffer").toBeGreaterThan(-1);
+    expect(paint, "the water layer should paint the water buffer").toBeGreaterThan(-1);
     expect(
       fit,
       "fitWater must run BEFORE drawWater — swapping them blits a buffer " +
@@ -62,14 +62,14 @@ describe("the water buffer is sized before it is painted", () => {
   });
 
   it("blits after painting, never before", () => {
-    const body = methodBody("draw");
+    const body = methodBody("paintWater");
     expect(body.indexOf("drawWater(")).toBeLessThan(body.indexOf("blitWater("));
   });
 
   it("paints anything it allocates, so no caller can hand over a blank one", () => {
     /*
      * `resize` also calls `fitWater`, nowhere near a draw. Ordering inside
-     * `draw` is not enough on its own — the buffer has to leave `fitWater`
+     * the water layer is not enough on its own — the buffer has to leave `fitWater`
      * with pixels in it whoever asked.
      */
     const body = methodBody("fitWater");
@@ -90,5 +90,30 @@ describe("the water buffer is sized before it is painted", () => {
     // A CALL, not the word — the comments above discuss it by name, and a
     // test that its own explanation can fail is worse than no test.
     expect(source).not.toMatch(/\.clearRect\s*\(/);
+  });
+});
+
+describe("a frame is painted in layers, bottom first", () => {
+  /** The layer names, in the order the list in the source gives them. */
+  function layerNames(): string[] {
+    const start = source.indexOf("private readonly layers");
+    expect(start, "PondView should keep its layers in a list").toBeGreaterThan(-1);
+    const list = source.slice(start, source.indexOf("];", start));
+    return [...list.matchAll(/name: "([a-z]+)"/g)].map((m) => m[1]!);
+  }
+
+  it("paints water, then shadows, then ducks, then effects", () => {
+    expect(layerNames()).toEqual(["water", "shadows", "ducks", "effects"]);
+  });
+
+  it("puts the water first, because its blit is the only thing that clears the canvas", () => {
+    expect(layerNames()[0]).toBe("water");
+  });
+
+  it("draws by walking that list, so adding a layer is adding a line", () => {
+    const body = methodBody("draw");
+    expect(body).toContain("for (const layer of this.layers)");
+    // And nothing paints behind the list's back.
+    expect(body).not.toMatch(/drawWater\(|drawDuck\(|fillRect\(/);
   });
 });

@@ -1,7 +1,8 @@
 import { ApiError, api, recallEditKey } from "../core/api.js";
 import { bumpsToShow } from "../core/bumps.js";
 import { GRID } from "../core/codec.js";
-import type { PondView, Placed } from "../engine/pond-view.js";
+import type { Placed } from "../engine/placed.js";
+import type { PondView } from "../engine/pond-view.js";
 import { drawDuck } from "../engine/render.js";
 import { FORTUNES } from "../engine/sprites.js";
 import { button, ditherEdge, el } from "./dom.js";

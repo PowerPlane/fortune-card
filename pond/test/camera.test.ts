@@ -24,10 +24,8 @@ import {
   easeInOutCubic,
   nearestCell,
   project,
-  worldSide,
-  wrap,
-  wrapDelta,
 } from "../src/client/engine/camera.js";
+import { worldSide, wrap, wrapDelta } from "../src/client/engine/world.js";
 
 describe("zoom is an integer, always", () => {
   it("only ever renders at a legal cell size", () => {
