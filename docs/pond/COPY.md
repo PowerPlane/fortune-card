@@ -3,7 +3,7 @@
 Every word the product says, in both languages.
 
 **Generated, not hand-written.** Change a string in
-`pond/src/client/strings.ts`, run `python3 pond/tools/extract-copy.py`,
+`pond/src/client/ui/strings.ts`, run `python3 pond/tools/extract-copy.py`,
 and it shows up here. Editing this file by hand only makes it wrong.
 
 172 strings.

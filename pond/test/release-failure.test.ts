@@ -4,8 +4,8 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { ApiError } from "../src/client/api.js";
-import { classifyReleaseError, failureView } from "../src/client/release-failure.js";
+import { ApiError } from "../src/client/core/api.js";
+import { classifyReleaseError, failureView } from "../src/client/flows/release-failure.js";
 
 describe("a release that did not come back with a duck", () => {
   it("is not a failure when the session already made the duck", () => {

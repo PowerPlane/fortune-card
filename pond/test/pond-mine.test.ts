@@ -5,9 +5,9 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { markMine } from "../src/client/my-duck.js";
-import { PondView } from "../src/client/pond-view.js";
-import type { PondDuck } from "../src/client/types.js";
+import { markMine } from "../src/client/core/my-duck.js";
+import { PondView } from "../src/client/engine/pond-view.js";
+import type { PondDuck } from "../src/client/core/types.js";
 
 function duck(id: string, extra: Partial<PondDuck> = {}): PondDuck {
   return {

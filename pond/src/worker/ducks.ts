@@ -14,6 +14,7 @@
  * one property that makes the privacy claim checkable.
  */
 
+import { unknownScope, type PondScope } from "./scope.js";
 import { SAY_COOLDOWN_SEC } from "./social.js";
 import type { Env, PublicDuck } from "./types.js";
 import { normaliseSlug, slugTaken } from "./slug.js";
@@ -22,7 +23,7 @@ import { cleanText, nowSec } from "./util.js";
 export const MAX_STICKERS = 6;
 /** 24×24 @ 4bpp = 288 bytes → exactly 384 base64 characters. */
 export const PAINT_B64_LEN = 384;
-/** Keep in step with TINTS in src/client/sprites.ts. */
+/** Keep in step with TINTS in src/client/engine/sprites.ts. */
 export const TINT_COUNT = 12;
 /** Ranked senders on a duck card — `.p-bumper`, max 5. See UI.md § 7. */
 export const TOP_BUMPERS = 5;
@@ -243,7 +244,14 @@ function toPublicDuck(r: Record<string, unknown>): PublicDuck {
  * No join reaches anything private. Capped and ordered so the response size
  * is bounded no matter how large the pond gets.
  */
-export async function listPond(env: Env, limit = 200): Promise<PublicDuck[]> {
+export async function listPond(env: Env, scope: PondScope, limit = 200): Promise<PublicDuck[]> {
+  // Which ducks are in this pond. One kind of pond, so one answer: every
+  // duck that is not hidden. A second kind stops compiling here.
+  switch (scope.kind) {
+    case "public": break;
+    default: return unknownScope(scope.kind);
+  }
+
   const ts = nowSec();
   const { results } = await env.DB.prepare(
     `SELECT ${PUBLIC_COLUMNS}

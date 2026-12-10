@@ -926,6 +926,44 @@ describe("every response carries the security headers, errors included", () => {
     // The cookie was minted for this request and would have been lost.
     expect(res.headers.getSetCookie?.().some((c) => c.startsWith("pond_v="))).toBe(true);
   });
+
+  /*
+   * Three answers that were still built from scratch after the fix above:
+   * the id is well formed, so the early check passes, and the refusal comes
+   * back from the database a few lines later.
+   */
+  const postJson = (e: Env, path: string, body: unknown) =>
+    handle(
+      new Request(`${ORIGIN}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+      e,
+    );
+
+  it("on a 404 from reporting a duck that is not there", async () => {
+    const e = await env();
+    const res = await postJson(e, "/api/report", { id: "nosuchduck", reason: "spam" });
+    expect(res.status).toBe(404);
+    for (const h of REQUIRED) expect(res.headers.get(h), h).not.toBeNull();
+    expect(res.headers.getSetCookie?.().some((c) => c.startsWith("pond_v="))).toBe(true);
+  });
+
+  it("on a 400 from a report with no real reason", async () => {
+    const e = await env();
+    const res = await postJson(e, "/api/report", { id: "nosuchduck", reason: "because" });
+    expect(res.status).toBe(400);
+    for (const h of REQUIRED) expect(res.headers.get(h), h).not.toBeNull();
+  });
+
+  it("on a 404 from bumping a duck that is not there", async () => {
+    const e = await env();
+    const mine = await release(new Visitor(e));
+    const res = await postJson(e, "/api/bump", { id: "nosuchduck", editKey: mine.editKey });
+    expect(res.status).toBe(404);
+    for (const h of REQUIRED) expect(res.headers.get(h), h).not.toBeNull();
+  });
 });
 
 describe("the admin editing cards", () => {
@@ -1710,16 +1748,6 @@ describe("keeping a card on a later visit", () => {
 describe("admin card tools", () => {
   const signed = (card: string, secret: Uint8Array) =>
     `?d=1&c=${card}&g=0000&t=${cardToken(secret, card, 0)}`;
-
-  const asAdmin = (e: Env, path: string, body: unknown) =>
-    handle(
-      new Request(`${ORIGIN}${path}`, {
-        method: "POST",
-        headers: { "content-type": "application/json", cookie: "" },
-        body: JSON.stringify(body),
-      }),
-      e,
-    );
 
   /** Signed in, since every admin route is behind the password. */
   async function admin(e: Env) {

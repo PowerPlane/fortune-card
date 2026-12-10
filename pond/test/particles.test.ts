@@ -15,7 +15,7 @@ import { describe, expect, it } from "vitest";
 import {
   advanceParticles, douseMist, emit, fireworkStreamers, splashDroplets,
   type Particle,
-} from "../src/client/particles.js";
+} from "../src/client/engine/particles.js";
 
 /** Deterministic stand-in for Math.random: walks 0, 0.25, 0.5, 0.75, … */
 function cycle(values: number[]): () => number {

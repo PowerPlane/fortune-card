@@ -5,7 +5,7 @@
 // nothing builds at deploy time. Run `npm run build:client` after
 // changing anything under src/client/ or src/flasher/.
 
-// src/client/dom.ts
+// src/client/ui/dom.ts
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;

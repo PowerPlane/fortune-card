@@ -24,7 +24,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   claimIsFresh, claimIsSpent, isClaimUrl, rememberClaimAttempt,
-} from "../src/client/keeper.js";
+} from "../src/client/flows/keeper.js";
 
 /** A tag, as provisioned. Only the digit changes between taps. */
 const tag = (digit: number, counter = 0) =>

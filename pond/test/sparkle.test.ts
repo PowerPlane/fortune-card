@@ -17,7 +17,7 @@ import { describe, expect, it } from "vitest";
 import {
   BAD_LUCK_BURN_MS, BAD_LUCK_MIST_AT_MS, PETAL_LIFE_MS, PETAL_SPEED, SHAPES, SHOP_PAIR,
   arrival, duration, petalsFrom, spawnShape, visibleAt, type SparklePixel,
-} from "../src/client/sparkle.js";
+} from "../src/client/engine/sparkle.js";
 
 /** No jitter, so a schedule can be asserted to the millisecond. */
 const still = () => 0;
