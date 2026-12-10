@@ -26,7 +26,7 @@
  */
 
 import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createClient, type InValue } from "@libsql/client";
 import { explainConnectionFailure } from "../src/worker/env.js";
@@ -44,7 +44,7 @@ if (!url) {
 const outArg = process.argv.indexOf("--out");
 const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..*$/, "").replace("T", "-");
 const outFile = outArg >= 0 && process.argv[outArg + 1]
-  ? join(process.cwd(), process.argv[outArg + 1]!)
+  ? resolve(process.cwd(), process.argv[outArg + 1]!)
   : join(root, "backups", `pond-${stamp}.db`);
 
 if (existsSync(outFile)) {

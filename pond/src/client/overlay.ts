@@ -36,6 +36,12 @@ function top(): Open | null {
 }
 
 function onKey(e: KeyboardEvent): void {
+  // A key pressed while an input method is composing belongs to the input
+  // method. Escape there dismisses the candidate window; taking it as
+  // "close" threw away the sentence somebody was halfway through typing in
+  // Chinese. Safari says 229 and nothing else.
+  if (e.isComposing || e.keyCode === 229) return;
+
   const open = top();
   if (!open) return;
 

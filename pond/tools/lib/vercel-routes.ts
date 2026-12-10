@@ -9,6 +9,8 @@
  * there rather than at a kitchen table.
  */
 
+import { resolve } from "node:path";
+
 export interface Rewrite {
   source: string;
   destination: string;
@@ -83,4 +85,28 @@ export function headersFor(pathname: string, rules: HeaderRule[]): Record<string
  */
 export function isLocalDatabase(url: string): boolean {
   return url.startsWith("file:") || url === ":memory:";
+}
+
+/**
+ * Where a `file:` database URL points on disk.
+ *
+ * `resolve`, not `join`: an absolute path is exactly where it says, and
+ * `join` would have quietly rebuilt it inside the project, where a backup
+ * full of private keys does not belong.
+ */
+export function localFile(root: string, url: string): string {
+  return resolve(root, url.slice("file:".length).replace(/\?.*$/, ""));
+}
+
+/**
+ * The address the dev server listens on.
+ *
+ * This machine only, unless `--host` asks for more (`--host 0.0.0.0` to try
+ * the pond on a phone). The dev admin password is printed at startup and,
+ * with `--remote`, the database behind it is the staging one, so the whole
+ * network is not the default audience.
+ */
+export function hostFrom(args: string[]): string {
+  const at = args.indexOf("--host");
+  return (at >= 0 && args[at + 1]) || "127.0.0.1";
 }

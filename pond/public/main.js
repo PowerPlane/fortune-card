@@ -2561,14 +2561,14 @@ async function adoptLinkKey(linkKey) {
   const checked = await checkKey(linkKey);
   if (checked.state === "ok") {
     rememberEditKey(linkKey);
-    return { key: linkKey, id: checked.id, dead: false };
+    return { key: linkKey, id: checked.id, dead: false, unchecked: false };
   }
   if (checked.state === "gone") {
     forgetEditKey(linkKey);
-    return { key: recallEditKey(), id: null, dead: true };
+    return { key: recallEditKey(), id: null, dead: true, unchecked: false };
   }
   if (recallEditKey() === null) rememberEditKey(linkKey);
-  return { key: recallEditKey(), id: null, dead: false };
+  return { key: recallEditKey(), id: null, dead: false, unchecked: true };
 }
 async function resolveSavedKey() {
   const key = recallEditKey();
@@ -2580,6 +2580,24 @@ async function resolveSavedKey() {
     return { key: null, id: null };
   }
   return { key, id: null };
+}
+function markMine(ducks, mineId) {
+  for (const d of ducks) d.mine = mineId !== null && d.id === mineId;
+}
+function within(answer, ms) {
+  return new Promise((done) => {
+    const timer = setTimeout(() => done(null), ms);
+    answer.then(
+      (value) => {
+        clearTimeout(timer);
+        done(value);
+      },
+      () => {
+        clearTimeout(timer);
+        done(null);
+      }
+    );
+  });
 }
 
 // src/client/studio.ts
@@ -3354,6 +3372,7 @@ function top() {
   return stack[stack.length - 1] ?? null;
 }
 function onKey(e) {
+  if (e.isComposing || e.keyCode === 229) return;
   const open = top();
   if (!open) return;
   if (e.key === "Escape") {
@@ -3733,7 +3752,8 @@ function classifyReleaseError(err) {
   if (err.status === 401) return { kind: "expired" };
   if (err.status === 409) {
     const duck = duckIn(err.data);
-    return duck ? { kind: "made", duck } : { kind: "spent" };
+    if (duck) return { kind: "made", duck };
+    return err.message === "already released" ? { kind: "spent" } : { kind: "expired" };
   }
   return { kind: "error" };
 }
@@ -4749,11 +4769,12 @@ var PondView = class {
         falling: old.falling,
         roomUntil: old.roomUntil,
         selfDirected: old.selfDirected,
-        // Either side can know. The pond learns which duck is yours from an
-        // async key lookup, AFTER the first list is on screen, and says so on
-        // the next list; taking only the old value threw that away, so a
-        // returning visitor never got the YOU tag and could bump themselves.
-        mine: fresh.mine || old.mine
+        // The fresh list decides, and the caller stamps every list
+        // (`markMine`). Carrying the old value forward meant "once yours,
+        // always yours": release a second duck and two wore the YOU tag.
+        // Before that it took ONLY the old value, so a duck the pond
+        // learned was yours after the first list never got the tag at all.
+        mine: fresh.mine === true
       };
       for (const a of this.arrivals) if (a.duck.id === fresh.id) a.duck = merged;
       mergeFire(merged, fresh.fire, now);
@@ -5983,6 +6004,10 @@ async function pondScreen(bootstrap) {
       const duck = view2.find(id);
       if (duck) {
         const covered = coveredCss();
+        if (mineId && mineId !== duck.id) {
+          const before = view2.find(mineId);
+          if (before) before.mine = false;
+        }
         mineId = duck.id;
         duck.mine = true;
         duck.selfDirected = true;
@@ -6037,9 +6062,7 @@ async function pondScreen(bootstrap) {
     try {
       const res = await api.pond();
       ducks = res.ducks;
-      if (mineId) {
-        for (const d of ducks) if (d.id === mineId) d.mine = true;
-      }
+      markMine(ducks, mineId);
       view2.setDucks(ducks);
       syncSays(ducks);
       syncCount();
@@ -6053,17 +6076,25 @@ async function pondScreen(bootstrap) {
   const pausePolling = () => poller.pause();
   const resumePolling = () => poller.resume();
   {
-    const held = await holding;
-    if (held.id) {
-      mineId = held.id;
-      for (const d of ducks) if (d.id === held.id) d.mine = true;
-      view2.setDucks(ducks);
-      syncSr();
-      if (bootstrap.link) {
-        const found = view2.find(held.id);
-        if (found) view2.camera.snap({ x: found.wx, y: found.wy });
+    const keyBefore = recallEditKey();
+    const apply = (held, onTime) => {
+      if (gone || mineId !== null) return;
+      if (held.id) {
+        mineId = held.id;
+        markMine(ducks, mineId);
+        view2.setDucks(ducks);
+        syncSr();
+        if (onTime && bootstrap.link) {
+          const found = view2.find(held.id);
+          if (found) view2.camera.snap({ x: found.wx, y: found.wy });
+        }
       }
-    }
+      if (!onTime && recallEditKey() !== keyBefore) void syncCta();
+    };
+    const soon = await within(holding, 1500);
+    if (soon) apply(soon, true);
+    else void holding.then((late) => apply(late, false), () => {
+    });
   }
   const hasDuck = () => recallEditKey();
   let ctaAsk = 0;
@@ -6443,7 +6474,7 @@ function openDuckCard(view2, duck) {
       }
       bumpers.append(row);
       const settle = () => {
-        if (!bumpers.isConnected) return;
+        if (!panel.isConnected) return;
         showStats(bumpsToShow(duck.bumps, res.bumpers));
         bumpers.hidden = false;
       };
@@ -6539,9 +6570,12 @@ async function main() {
   if (b.view === "edit" && b.editKey) {
     const link = adoptLinkKey(b.editKey);
     await pondScreen({ view: "pond", link });
-    if ((await link).dead) {
+    const held = await link;
+    if (held.dead) {
       history.replaceState(null, "", "/");
       notice(t("live.nolink"), t("live.nolink.body"));
+    } else if (held.unchecked) {
+      notice(t("live.mine.offline"), t("live.mine.offline.body"));
     }
     return;
   }

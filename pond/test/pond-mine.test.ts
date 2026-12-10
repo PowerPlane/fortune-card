@@ -5,6 +5,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { markMine } from "../src/client/my-duck.js";
 import { PondView } from "../src/client/pond-view.js";
 import type { PondDuck } from "../src/client/types.js";
 
@@ -35,10 +36,30 @@ describe("your duck, across a refresh", () => {
     expect(v.find("a")?.mine).toBeFalsy();
   });
 
-  it("stays marked on the refreshes that follow", () => {
+  /*
+   * The newest list decides. It used to be "once yours, always yours", so
+   * somebody who came back, tapped the card and released a second duck saw
+   * two ducks tagged YOU until they reloaded.
+   */
+  it("moves with the list when a different duck becomes yours", () => {
     const v = view();
-    v.setDucks([duck("a", { mine: true })]);
-    v.setDucks([duck("a")]);
-    expect(v.find("a")?.mine).toBe(true);
+    v.setDucks([duck("a", { mine: true }), duck("b")]);
+    v.setDucks([duck("a"), duck("b", { mine: true })]);
+    expect(v.find("a")?.mine).toBeFalsy();
+    expect(v.find("b")?.mine).toBe(true);
+  });
+});
+
+describe("stamping a fresh list", () => {
+  it("marks exactly the one duck, every time", () => {
+    const list = [duck("a", { mine: true }), duck("b"), duck("c")];
+    markMine(list, "b");
+    expect(list.map((d) => Boolean(d.mine))).toEqual([false, true, false]);
+  });
+
+  it("marks none when this browser holds no duck", () => {
+    const list = [duck("a", { mine: true }), duck("b")];
+    markMine(list, null);
+    expect(list.some((d) => d.mine)).toBe(false);
   });
 });

@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   forgetEditKey, quietFor, recallEditKey, rememberEditKey, rememberQuiet,
 } from "../src/client/api.js";
-import { adoptLinkKey, checkKey, resolveSavedKey } from "../src/client/my-duck.js";
+import { adoptLinkKey, checkKey, resolveSavedKey, within } from "../src/client/my-duck.js";
 
 const LIVE = "a".repeat(32);
 const DEAD = "b".repeat(32);
@@ -95,7 +95,7 @@ describe("checking a key", () => {
 describe("arriving by a private link", () => {
   it("remembers a link that opens a duck", async () => {
     pond();
-    expect(await adoptLinkKey(LIVE)).toEqual({ key: LIVE, id: "duck-live", dead: false });
+    expect(await adoptLinkKey(LIVE)).toEqual({ key: LIVE, id: "duck-live", dead: false, unchecked: false });
     expect(recallEditKey()).toBe(LIVE);
   });
 
@@ -111,7 +111,7 @@ describe("arriving by a private link", () => {
   it("forgets the saved key when the link for it is dead", async () => {
     pond();
     rememberEditKey(DEAD);
-    expect(await adoptLinkKey(DEAD)).toEqual({ key: null, id: null, dead: true });
+    expect(await adoptLinkKey(DEAD)).toEqual({ key: null, id: null, dead: true, unchecked: false });
     expect(recallEditKey()).toBeNull();
   });
 
@@ -153,5 +153,40 @@ describe("coming back with a saved key", () => {
     const fetchMock = pond();
     expect(await resolveSavedKey()).toEqual({ key: null, id: null });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("a link that could not be checked", () => {
+  it("says so, so the page can, when another key is already saved", async () => {
+    rememberEditKey(LIVE);
+    pond({ broken: true });
+    const held = await adoptLinkKey(DEAD);
+    expect(held).toMatchObject({ key: LIVE, dead: false, unchecked: true });
+    expect(recallEditKey()).toBe(LIVE);
+  });
+
+  it("is not flagged when the pond did answer, either way", async () => {
+    pond();
+    expect((await adoptLinkKey(LIVE)).unchecked).toBe(false);
+    expect((await adoptLinkKey(DEAD)).unchecked).toBe(false);
+  });
+});
+
+describe("waiting for an answer, but not for ever", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("hands over the answer when it comes in time", async () => {
+    const answer = new Promise<string>((r) => setTimeout(() => r("duck"), 100));
+    const got = within(answer, 1500);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await got).toBe("duck");
+  });
+
+  it("gives up with null when it does not, and never rejects", async () => {
+    const never = new Promise<string>(() => {});
+    const got = within(never, 1500);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(await got).toBeNull();
   });
 });

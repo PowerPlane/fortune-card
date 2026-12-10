@@ -20,7 +20,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { connect } from "../src/db/libsql.js";
-import { isLocalDatabase } from "./lib/vercel-routes.js";
+import { isLocalDatabase, localFile } from "./lib/vercel-routes.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const url = process.env.TURSO_URL ?? "file:.local/dev.db";
@@ -33,7 +33,7 @@ if (!isLocalDatabase(url) || !url.startsWith("file:")) {
   process.exit(1);
 }
 
-const file = join(root, url.slice("file:".length));
+const file = localFile(root, url);
 mkdirSync(dirname(file), { recursive: true });
 if (!existsSync(file)) {
   execFileSync(process.execPath, ["--import", "tsx", join(root, "tools", "db-apply.ts")], {

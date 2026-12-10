@@ -188,6 +188,7 @@ Three places the pond can run, and only one of them holds real ducks.
 cd pond
 npm run dev            # http://localhost:3000, creates .local/dev.db on first run
 npm run dev:seed       # eight ducks to look at, and a private link for one of them
+npm run dev -- --host 0.0.0.0   # only when you want a phone on the same Wi-Fi to reach it
 npm run build:client -- watch     # in a second terminal, to rebuild on save
 ```
 

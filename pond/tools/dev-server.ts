@@ -22,6 +22,7 @@
  *
  *   npm run dev                  http://localhost:3000
  *   npm run dev -- --port 4000
+ *   npm run dev -- --host 0.0.0.0   let a phone on the same Wi-Fi reach it
  *   npm run dev:seed             a few ducks to look at
  *   npm run build:client -- watch    in another terminal, to rebuild on save
  *
@@ -35,7 +36,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  headersFor, isLocalDatabase, rewrite, type HeaderRule, type Rewrite,
+  headersFor, isLocalDatabase, rewrite, type HeaderRule, type Rewrite, hostFrom, localFile,
 } from "./lib/vercel-routes.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -46,6 +47,7 @@ const args = process.argv.slice(2);
 const portArg = args.indexOf("--port");
 const port = Number(portArg >= 0 ? args[portArg + 1] : (process.env.PORT ?? 3000));
 const allowRemote = args.includes("--remote");
+const host = hostFrom(args);
 
 // ── environment ────────────────────────────────────────────────────────────
 // Defaults are set BEFORE any api/ module is imported: env.ts reads them the
@@ -78,7 +80,7 @@ if (!isLocalDatabase(dbUrl)) {
   }
   console.warn(`\n  REMOTE DATABASE: ${dbUrl.replace(/\?.*$/, "")}\n  Make sure this is staging.\n`);
 } else if (dbUrl.startsWith("file:")) {
-  const file = join(root, dbUrl.slice("file:".length));
+  const file = localFile(root, dbUrl);
   mkdirSync(dirname(file), { recursive: true });
   if (!existsSync(file)) {
     // The same script production uses, so a local schema is never a
@@ -211,7 +213,7 @@ const server = createServer((req, res) => {
   });
 });
 
-server.listen(port, () => {
+server.listen(port, host, () => {
   console.log(
     [
       "",
@@ -219,6 +221,9 @@ server.listen(port, () => {
       `  With a coin in it:   http://localhost:${port}/?d=1`,
       `  Admin (dev-admin):   http://localhost:${port}/pondkeeper`,
       `  Database:            ${dbUrl.replace(/\?.*$/, "")}`,
+      host === "127.0.0.1"
+        ? "  Reachable from:      this machine only (--host 0.0.0.0 to try it on a phone)"
+        : `  Reachable from:      ${host}. Anyone on this network can open the admin.`,
       "",
     ].join("\n"),
   );

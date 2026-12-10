@@ -60,21 +60,28 @@ export interface Held {
  *   no answer        kept only when nothing else is saved, so a first visit
  *                    on a new phone survives a bad connection.
  */
-export async function adoptLinkKey(linkKey: string): Promise<Held & { dead: boolean }> {
+export interface LinkHeld extends Held {
+  /** The pond answered: this link opens nothing. */
+  dead: boolean;
+  /** No answer, so nobody knows yet. The page says so; a reload asks again. */
+  unchecked: boolean;
+}
+
+export async function adoptLinkKey(linkKey: string): Promise<LinkHeld> {
   const checked = await checkKey(linkKey);
 
   if (checked.state === "ok") {
     rememberEditKey(linkKey);
-    return { key: linkKey, id: checked.id, dead: false };
+    return { key: linkKey, id: checked.id, dead: false, unchecked: false };
   }
 
   if (checked.state === "gone") {
     forgetEditKey(linkKey);
-    return { key: recallEditKey(), id: null, dead: true };
+    return { key: recallEditKey(), id: null, dead: true, unchecked: false };
   }
 
   if (recallEditKey() === null) rememberEditKey(linkKey);
-  return { key: recallEditKey(), id: null, dead: false };
+  return { key: recallEditKey(), id: null, dead: false, unchecked: true };
 }
 
 /**
@@ -95,4 +102,31 @@ export async function resolveSavedKey(): Promise<Held> {
     return { key: null, id: null };
   }
   return { key, id: null };
+}
+
+/**
+ * Stamp a fresh pond list with which duck is this browser's.
+ *
+ * The pond payload is public and never says, so every list is stamped on
+ * its way to the screen, and the stamp is the whole truth: exactly that
+ * duck, and no other. "Yours" moves when a second duck is released.
+ */
+export function markMine(ducks: { id: string; mine?: boolean }[], mineId: string | null): void {
+  for (const d of ducks) d.mine = mineId !== null && d.id === mineId;
+}
+
+/**
+ * An answer if it comes within `ms`, otherwise null. Never rejects.
+ *
+ * The pond's bar is better built knowing whose duck this is, and worse
+ * than useless if it waits for ever on a request that has stalled.
+ */
+export function within<T>(answer: Promise<T>, ms: number): Promise<T | null> {
+  return new Promise((done) => {
+    const timer = setTimeout(() => done(null), ms);
+    answer.then(
+      (value) => { clearTimeout(timer); done(value); },
+      () => { clearTimeout(timer); done(null); },
+    );
+  });
 }

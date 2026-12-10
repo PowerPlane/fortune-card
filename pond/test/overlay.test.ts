@@ -56,6 +56,31 @@ describe("a dialog", () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  /*
+   * Typing Chinese: Escape dismisses the candidate window, and that same
+   * keypress used to close the say sheet and take the sentence with it.
+   */
+  it("leaves Escape to the input method while a word is being composed", () => {
+    const node = panel("Say");
+    const onClose = vi.fn(() => node.remove());
+    openDialog(node, { label: "say", onClose });
+
+    const composing = new KeyboardEvent("keydown", {
+      key: "Escape", isComposing: true, bubbles: true, cancelable: true,
+    });
+    node.dispatchEvent(composing);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(composing.defaultPrevented).toBe(false);
+
+    // Safari reports the composing key as 229 and says nothing else.
+    const legacy = new KeyboardEvent("keydown", { key: "Escape", keyCode: 229, bubbles: true });
+    node.dispatchEvent(legacy);
+    expect(onClose).not.toHaveBeenCalled();
+
+    key("Escape");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("closes only the top one", () => {
     const under = panel("under");
     const over = panel("over");

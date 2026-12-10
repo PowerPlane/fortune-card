@@ -18,7 +18,7 @@ import {
 import { button, ditherEdge, field, floater, sheet as makeSheet } from "./dom.js";
 import { icon } from "./icons.js";
 import { mineScreen } from "./mine.js";
-import { adoptLinkKey, resolveSavedKey, type Held } from "./my-duck.js";
+import { adoptLinkKey, markMine, resolveSavedKey, within, type Held } from "./my-duck.js";
 import { openDialog, type Dialog } from "./overlay.js";
 import { startPoller } from "./poller.js";
 import { FORTUNES } from "./sprites.js";
@@ -766,6 +766,13 @@ async function pondScreen(bootstrap: Bootstrap): Promise<PondHandle> {
          * slides underneath it.
          */
         const covered = coveredCss();
+        // One duck is yours at a time. If this browser already had one,
+        // the tag leaves it now rather than at the next poll, which is
+        // paused for as long as the keep card is up.
+        if (mineId && mineId !== duck.id) {
+          const before = view.find(mineId);
+          if (before) before.mine = false;
+        }
         mineId = duck.id;
         duck.mine = true;
         /*
@@ -888,11 +895,10 @@ async function pondScreen(bootstrap: Bootstrap): Promise<PondHandle> {
     try {
       const res = await api.pond();
       ducks = res.ducks;
-      if (mineId) {
-        // The tag over your own duck — drawTag already knows how to draw
-        // it; nothing had ever told it which duck to draw it over.
-        for (const d of ducks) if (d.id === mineId) d.mine = true;
-      }
+      // The tag over your own duck — drawTag already knows how to draw
+      // it; nothing had ever told it which duck to draw it over. Every
+      // list is stamped, and the stamp is exact: see `markMine`.
+      markMine(ducks, mineId);
       view.setDucks(ducks);
       syncSays(ducks);
       syncCount();
@@ -924,26 +930,42 @@ async function pondScreen(bootstrap: Bootstrap): Promise<PondHandle> {
    * for, and a pond that opens on the same view as everybody else's does
    * not say it.
    *
-   * ══ ANSWERED BEFORE THE BAR IS BUILT ══
+   * ══ ANSWERED BEFORE THE BAR IS BUILT, IF IT ANSWERS SOON ══
    * The bar offers "say something" and "your duck settings" to whoever
    * holds a key. A key whose duck has been taken out is not a duck, and
-   * `resolveSavedKey` forgets it on exactly that answer, so by the time the
-   * bar asks `hasDuck()` the key it reads is one the pond has vouched for
-   * (or could not be asked about, which is not a reason to take anything
-   * away). It never rejects.
+   * `resolveSavedKey` forgets it on exactly that answer, so the bar is
+   * better built after it: the key it reads is then one the pond has
+   * vouched for.
+   *
+   * But not at any price. On a weak connection the pond can answer and
+   * this lookup stall, and the bar (and the fortune of a card just tapped,
+   * which starts after it) would wait with it, possibly for ever. So it
+   * gets a moment, and then the bar is built on the saved key as it
+   * stands. When the answer does come it is applied then, and the bar
+   * rebuilt only if the key turned out to be dead.
    */
   {
-    const held = await holding;
-    if (held.id) {
-      mineId = held.id;
-      for (const d of ducks) if (d.id === held.id) d.mine = true;
-      view.setDucks(ducks);
-      syncSr();
-      if (bootstrap.link) {
-        const found = view.find(held.id);
-        if (found) view.camera.snap({ x: found.wx, y: found.wy });
+    const keyBefore = recallEditKey();
+    const apply = (held: Held, onTime: boolean): void => {
+      // A duck released while this was still out is the newer truth.
+      if (gone || mineId !== null) return;
+      if (held.id) {
+        mineId = held.id;
+        markMine(ducks, mineId);
+        view.setDucks(ducks);
+        syncSr();
+        // Only on arrival. A camera that jumps seconds later, under
+        // somebody already looking around, is worse than no framing.
+        if (onTime && bootstrap.link) {
+          const found = view.find(held.id);
+          if (found) view.camera.snap({ x: found.wx, y: found.wy });
+        }
       }
-    }
+      if (!onTime && recallEditKey() !== keyBefore) void syncCta();
+    };
+    const soon = await within(holding, 1500);
+    if (soon) apply(soon, true);
+    else void holding.then((late) => apply(late, false), () => {});
   }
 
   // ── what this visitor can do ──────────────────────────────────────────
@@ -1846,7 +1868,10 @@ function openDuckCard(view: PondView, duck: Placed): void {
        * is on whether one is actually running.
        */
       const settle = (): void => {
-        if (!bumpers.isConnected) return;
+        // The PANEL, not the row: while the report form has borrowed the
+        // card's body the row is detached but not gone, and Cancel puts it
+        // back. Bailing on the row left it hidden for good.
+        if (!panel.isConnected) return;
         /*
          * The corrected sentence goes with the row, not before it. It can
          * wrap from one line to two — the other 23px of the measured
@@ -2074,10 +2099,16 @@ async function main(): Promise<void> {
   if (b.view === "edit" && b.editKey) {
     const link = adoptLinkKey(b.editKey);
     await pondScreen({ view: "pond", link });
-    if ((await link).dead) {
+    const held = await link;
+    if (held.dead) {
       // Out of the address bar, so a reload is a pond and not this again.
       history.replaceState(null, "", "/");
       notice(t("live.nolink"), t("live.nolink.body"));
+    } else if (held.unchecked) {
+      // No answer about this link. Say so rather than open a pond that
+      // looks as though it worked; the address stays, so a reload asks
+      // again.
+      notice(t("live.mine.offline"), t("live.mine.offline.body"));
     }
     return;
   }

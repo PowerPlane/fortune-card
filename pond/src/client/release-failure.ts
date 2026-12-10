@@ -22,7 +22,7 @@ export type ReleaseFailure =
    * refusal says which. The first answer was lost on the way back.
    */
   | { kind: "made"; duck: ReleasedDuck }
-  /** 401. The coin's session ran out while they were decorating. */
+  /** 401, or a 409 that is not "already released". The session ran out. */
   | { kind: "expired" }
   /** 409 naming no duck. The coin is used and there is nothing to land on. */
   | { kind: "spent" }
@@ -44,7 +44,11 @@ export function classifyReleaseError(err: unknown): ReleaseFailure {
   if (err.status === 401) return { kind: "expired" };
   if (err.status === 409) {
     const duck = duckIn(err.data);
-    return duck ? { kind: "made", duck } : { kind: "spent" };
+    if (duck) return { kind: "made", duck };
+    // Two refusals share this status. Only "already released" is a spent
+    // coin. The other is the claim failing at the last instant with no
+    // duck to show for it: the session ran out mid-request.
+    return err.message === "already released" ? { kind: "spent" } : { kind: "expired" };
   }
   return { kind: "error" };
 }

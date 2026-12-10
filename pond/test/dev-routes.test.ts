@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  headersFor, isLocalDatabase, rewrite, type HeaderRule, type Rewrite,
+  headersFor, hostFrom, isLocalDatabase, localFile, rewrite, type HeaderRule, type Rewrite,
 } from "../tools/lib/vercel-routes.js";
 
 const config = JSON.parse(readFileSync(join(__dirname, "..", "vercel.json"), "utf8")) as {
@@ -64,5 +64,32 @@ describe("the local-database guard", () => {
     expect(isLocalDatabase(":memory:")).toBe(true);
     expect(isLocalDatabase("libsql://pond-someone.turso.io")).toBe(false);
     expect(isLocalDatabase("https://example.com")).toBe(false);
+  });
+});
+
+describe("who can reach the dev server", () => {
+  // The admin password is printed on the screen, and with --remote the
+  // database is the staging one. Only this machine, unless asked.
+  it("is this machine only by default", () => {
+    expect(hostFrom([])).toBe("127.0.0.1");
+    expect(hostFrom(["--port", "4000"])).toBe("127.0.0.1");
+  });
+
+  it("opens to the network only when --host says so", () => {
+    expect(hostFrom(["--host", "0.0.0.0"])).toBe("0.0.0.0");
+  });
+});
+
+describe("where a file: database lives", () => {
+  it("is inside the project for a relative path", () => {
+    expect(localFile("/repo/pond", "file:.local/dev.db")).toBe("/repo/pond/.local/dev.db");
+  });
+
+  it("is exactly where an absolute path says", () => {
+    expect(localFile("/repo/pond", "file:/tmp/x.db")).toBe("/tmp/x.db");
+  });
+
+  it("ignores a query string", () => {
+    expect(localFile("/repo/pond", "file:.local/dev.db?mode=rwc")).toBe("/repo/pond/.local/dev.db");
   });
 });

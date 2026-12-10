@@ -21,6 +21,18 @@ describe("a release that did not come back with a duck", () => {
     expect(classifyReleaseError(partial)).toEqual({ kind: "spent" });
   });
 
+  /*
+   * The server has two 409s. "already released" is a spent coin. The other
+   * is the claim failing at the last instant, which with no duck to name
+   * means the session ran out mid-request: nobody made anything.
+   */
+  it("is an expired coin when the refusal is not 'already released'", () => {
+    const err = new ApiError("session already used or expired", 409, 0, {
+      error: "session already used or expired",
+    });
+    expect(classifyReleaseError(err)).toEqual({ kind: "expired" });
+  });
+
   it("is an expired coin on 401", () => {
     expect(classifyReleaseError(new ApiError("no session", 401))).toEqual({ kind: "expired" });
   });

@@ -86,7 +86,12 @@ async function startServer(name) {
     { cwd: root, env, stdio: ["ignore", "pipe", "inherit"] },
   );
   await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("dev server did not start")), 20_000);
+    const timer = setTimeout(() => {
+      // Not started is not the same as not running: take it down, or it
+      // goes on holding the port after this script has given up on it.
+      child.kill();
+      reject(new Error("dev server did not start"));
+    }, 20_000);
     child.stdout.on("data", (chunk) => {
       if (String(chunk).includes("The pond, locally")) {
         clearTimeout(timer);
@@ -143,8 +148,11 @@ async function capture(name) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
 
-  const server = await startServer(name);
-  const browser = await chromium.launch();
+  // Both are started inside the `try` below, so that whichever fails, the
+  // other is still shut down. A dev server left running keeps the port, and
+  // every later run then dies on it.
+  let server = null;
+  let browser = null;
   let n = 0;
   /**
    * `only` photographs one element instead of the page. A mask is painted
@@ -155,6 +163,16 @@ async function capture(name) {
   const shot = async (page, slug, { mask = [], only = null } = {}) => {
     n += 1;
     const file = `${slug}.png`;
+    // A sheet fades in over a fraction of a second of REAL time, which the
+    // pinned clock does not own, so a picture could catch it part-way and
+    // differ from the next run's. Every animation that has an end is taken
+    // to it first.
+    await page.evaluate(() => {
+      for (const a of document.getAnimations()) {
+        const end = a.effect?.getComputedTiming().endTime;
+        if (Number.isFinite(Number(end))) a.finish();
+      }
+    });
     let clip;
     if (only) {
       // Two pixels in from the top: a sheet's dithered edge overlaps its
@@ -175,6 +193,9 @@ async function capture(name) {
   const byText = (page, text) => page.getByRole("button", { name: text, exact: true }).first();
 
   try {
+    server = await startServer(name);
+    browser = await chromium.launch();
+
     // ── a visitor, no coin ────────────────────────────────────────────────
     {
       const { context, page } = await pinned(browser);
@@ -387,8 +408,8 @@ async function capture(name) {
       await context.close();
     }
   } finally {
-    await browser.close();
-    server.kill();
+    await browser?.close();
+    server?.kill();
   }
   console.log(`\n  ${n} screens in .screens/${name}/\n`);
 }
