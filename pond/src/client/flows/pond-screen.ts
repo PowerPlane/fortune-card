@@ -7,30 +7,21 @@
  * water rather than navigating.
  */
 
-import {
-  ApiError, api, loadDraft, quietFor, recallEditKey, rememberQuiet,
-  type SessionState,
-} from "../core/api.js";
+import { ApiError, api, loadDraft, recallEditKey, type SessionState } from "../core/api.js";
 import { markMine, resolveSavedKey, within, type Held } from "../core/my-duck.js";
 import { startPoller } from "../core/poller.js";
-import { GRID } from "../core/codec.js";
 import type { PondDuck } from "../core/types.js";
-import { CAM_ZOOM, HOME_CELL, easeOutCubic } from "../engine/camera.js";
 import { PondView, SPLASH_TAP } from "../engine/pond-view.js";
-import { TAG } from "../engine/render.js";
-import { prefersReducedMotion, watchSize } from "../engine/viewport.js";
-import { button, el, field, floater } from "../ui/dom.js";
+import { watchSize } from "../engine/viewport.js";
+import { el } from "../ui/dom.js";
 import { openDuckCard } from "../ui/duck-card.js";
-import { icon } from "../ui/icons.js";
-import { openDialog, type Dialog } from "../ui/overlay.js";
-import { fortuneTitle, t } from "../ui/strings.js";
-import {
-  ARRIVAL_BLOCK_SHARE, ARRIVAL_CLOSE_CELL, ARRIVAL_CLOSE_GREAT_MS, ARRIVAL_CLOSE_MS,
-  ARRIVAL_CLOSE_WAIT_MS, ARRIVAL_DROP_Y, ARRIVAL_MIN_CELL, ARRIVAL_RETRY_MS,
-  ARRIVAL_SHEET_GREAT_MS, ARRIVAL_SHEET_MS, ARRIVAL_SHEET_REDUCED_MS, ARRIVAL_TRIES,
-} from "./arrival.js";
-import { cardSetup } from "./keeper.js";
-import { mineScreen } from "./mine.js";
+import { duckList } from "../ui/duck-list.js";
+import { sayBubbles } from "../ui/say-bubbles.js";
+import { t } from "../ui/strings.js";
+import { whistle } from "../ui/whistle.js";
+import { zoomControls } from "../ui/zoom-controls.js";
+import { ARRIVAL_RETRY_MS, ARRIVAL_TRIES, closeCell, playArrival } from "./arrival.js";
+import { pondBar } from "./pond-bar.js";
 import { releaseFlow } from "./release-flow.js";
 
 /** What a pond screen hands back to whoever opened it. */
@@ -93,32 +84,40 @@ export async function pondScreen(root: HTMLElement, bootstrap: Bootstrap): Promi
   stage.append(canvas);
 
   /*
-   * ══ THE POND, FOR SOMEBODY WHO CANNOT SEE IT ══
-   * Everything in the pond is painted into one canvas. To a screen reader
-   * that is a single empty graphic, and to a keyboard it is nothing at
-   * all: the ducks, their names, their fortunes, the fires and every card
-   * behind them were unreachable without a pointer and working eyes. The
-   * count in the corner said "14 ducks" and there was no way to meet one.
-   *
-   * So the ducks also exist as a list — one button each, off-screen but
-   * focusable, saying whose duck it is and what fortune it drew. Pressing
-   * one does exactly what tapping the duck does: the camera goes to it and
-   * its card opens. Nothing is a special accessible copy of the product;
-   * it is the same two calls the tap makes.
-   *
-   * The prototype had this from the start and it was the piece most worth
-   * carrying over, because it is the only one nobody would notice missing.
+   * The count in the corner, and the whistle behind it: tapping the count
+   * lists who can be called, and calling a keeper gathers their ducks.
    */
-  const srList = el("ul", "p-sr");
-  srList.setAttribute("aria-label", t("pond.13"));
-  /*
-   * `role="list"` on a list, which looks redundant and is not: Safari
-   * drops list semantics from any `ul` whose `list-style` is `none`, and
-   * this one's is. Without it VoiceOver announces thirteen loose buttons
-   * instead of "list, 13 items" — losing the one piece of information
-   * that tells somebody how much pond there is.
-   */
-  srList.setAttribute("role", "list");
+  const flock = whistle({
+    root,
+    onCall: (keeper) => {
+      view.gather(keeper === null ? null : (d) => d.keeper === keeper);
+      /*
+       * ══ THE FLOCK COMES TO YOU ══
+       * `gather` rings the called ducks around the CAMERA, not around the
+       * middle of the world — so whistling never needs to move the view, and
+       * you are always already looking at what answered. The prototype
+       * gathers at world centre and then flies the camera there, which is
+       * the same intent by a longer route; this way nothing moves under you.
+       *
+       * Clearing IS the way home though: back to the middle at the pond's
+       * own zoom. It is the only undo for a zoom and a pan, so somebody who
+       * has wandered into a corner is never stranded there.
+       */
+      if (keeper === null) view.home();
+    },
+  });
+
+  // The same pond as a list of buttons, for a screen reader or a keyboard.
+  const srList = duckList({
+    onOpen: (id) => {
+      const placed = view.find(id);
+      if (!placed) return;
+      view.lookAt(id, true);
+      openDuckCard(root, view, placed);
+    },
+    fallback: flock.count,
+  });
+
   /*
    * And the water itself says nothing. Every duck in it is now in the
    * list above; leaving the canvas exposed as well would announce an
@@ -127,13 +126,9 @@ export async function pondScreen(root: HTMLElement, bootstrap: Bootstrap): Promi
    * the open one.
    */
   canvas.setAttribute("aria-hidden", "true");
-  stage.append(srList);
+  stage.append(srList.root);
 
   const hud = el("div", "p-hud");
-  const count = el("button", "p-count");
-  count.type = "button";
-  count.setAttribute("aria-label", t("pond.13"));
-
   /*
    * The card's own mark, opposite the count. It is the only thing on the
    * water that leaves the pond, so it says where it goes before it is
@@ -154,9 +149,7 @@ export async function pondScreen(root: HTMLElement, bootstrap: Bootstrap): Promi
   mark.rel = "noopener noreferrer";
   mark.setAttribute("aria-label", t("pond.02"));
 
-  hud.append(count, mark);
-
-  const cta = el("div", "p-cta");
+  hud.append(flock.count, mark);
 
   // Where you are. Small, permanent, and the only place the address is
   // written down for somebody who wants to type it in later.
@@ -171,6 +164,19 @@ export async function pondScreen(root: HTMLElement, bootstrap: Bootstrap): Promi
    * ever calls `replaceChildren` on the root itself.
    */
   const overlay = el("div", "p-overlay");
+
+  /*
+   * The bar along the bottom. Built here and filled by `bar.sync()` once
+   * the pond has answered. Everything it is handed is a function, so
+   * nothing further down has to exist yet when this line runs.
+   */
+  const bar = pondBar({
+    overlay,
+    release: (session) => beginRelease(session),
+    pause: () => pausePolling(),
+    resume: () => resumePolling(),
+    refresh: () => void refresh(),
+  });
 
   /*
    * ══ THE POND'S LIST BELONGS TO THE POND ══
@@ -194,7 +200,7 @@ export async function pondScreen(root: HTMLElement, bootstrap: Bootstrap): Promi
    * forgotten by the next person to add a screen.
    */
   const gateSrList = (): void => {
-    srList.hidden = overlay.children.length > 0;
+    srList.root.hidden = overlay.children.length > 0;
   };
   new MutationObserver(gateSrList).observe(overlay, { childList: true });
   // And once now, so a page that arrives straight onto a flow screen —
@@ -202,39 +208,7 @@ export async function pondScreen(root: HTMLElement, bootstrap: Bootstrap): Promi
   // the right state rather than one mutation behind it.
   gateSrList();
 
-  /*
-   * ══ SPEECH BUBBLES ARE DOM, NOT CANVAS ══
-   * Everything else in the pond is drawn, and a bubble drawn into the
-   * canvas would match perfectly — and be invisible to a screen reader,
-   * unreadable in Chinese without a bitmap font covering it, and unable to
-   * wrap. Sixty characters of somebody's own words is exactly the content
-   * that has to be REAL text.
-   *
-   * So it is an element, dressed to belong: the pond's ink, its mono face,
-   * its pixel corners. It is glued to its duck on the same frame the duck
-   * moves (see `onDraw`), which is what keeps it from swimming behind.
-   */
-  /**
-   * Sixty characters, matching `SAY_MAX_CHARS` on the server.
-   *
-   * Stated here rather than imported: the client bundle must not reach into
-   * the worker, and the server is the authority anyway — this is a courtesy
-   * that must never be STRICTER than what will be accepted.
-   */
-  const SAY_MAX_CHARS = 60;
-
-  /**
-   * The gap between a duck's head and the bubble over it, in CSS pixels.
-   *
-   * The LIFT itself is half a duck, which the view measures, because a duck
-   * is twice as tall at cell 8 as at cell 4 — a fixed lift tuned at one
-   * rung sits on the duck's head at the next one. Only the breathing room
-   * is a constant.
-   */
-  const SAY_GAP = 6;
-
-  const says = el("div", "p-says");
-  says.setAttribute("aria-live", "polite");
+  const bubbles = sayBubbles((id) => view.screenOf(id));
 
   const view = new PondView({
     canvas,
@@ -246,152 +220,12 @@ export async function pondScreen(root: HTMLElement, bootstrap: Bootstrap): Promi
      */
     onDouseDuck: (d) => void api.extinguish(d.id).catch(() => {}),
     onTapWater: (wx, wy) => view.splash(wx, wy, SPLASH_TAP),
-    onDraw: () => positionSays(),
+    onDraw: () => bubbles.position(),
   });
 
-  /** The bubbles currently on screen, by duck id. */
-  const bubbles = new Map<string, HTMLElement>();
+  const zoom = zoomControls(view.camera);
 
-  /**
-   * Put every bubble over its duck.
-   *
-   * Runs on every drawn frame, so it does the least it can: no layout
-   * reads, no allocation, and a transform rather than top/left so the
-   * browser never reflows the page to move one.
-   */
-  /** Reused between frames so a bubble sync allocates nothing. */
-  const placements: { node: HTMLElement; x: number; y: number; off: boolean }[] = [];
-
-  /**
-   * The band a bubble is allowed to float in.
-   *
-   * ══ A BUBBLE MUST NOT SIT ON A BUTTON ══
-   * Reported from a real screenshot: a bubble over the count chip, and
-   * another over the bar. Both are chrome — things you press — and text
-   * lying across them makes the pond look broken and the button look
-   * unpressable, even though it still works.
-   *
-   * Measured from the chrome itself rather than guessed, because all three
-   * move: the HUD sits under the notch, the bar sits above the home
-   * indicator, and both change with the safe-area insets on every phone.
-   * A bubble whose duck is inside the band is simply not drawn — better a
-   * missing bubble than one lying over the controls, and the duck is still
-   * there to be tapped.
-   */
-  function safeBand(box: DOMRect): { top: number; bottom: number } {
-    const clear = (sel: string, edge: "top" | "bottom"): number => {
-      const e = document.querySelector(sel);
-      if (!e) return edge === "top" ? 0 : box.height;
-      const r = e.getBoundingClientRect();
-      if (!r.height) return edge === "top" ? 0 : box.height;
-      return edge === "top" ? r.bottom - box.top : r.top - box.top;
-    };
-    return { top: Math.max(0, clear(".p-hud", "top")), bottom: clear(".p-cta", "bottom") };
-  }
-
-  function positionSays(): void {
-    if (!bubbles.size) return;
-    /*
-     * ══ READ EVERYTHING, THEN WRITE EVERYTHING ══
-     * This runs on every drawn frame. Interleaved, each write invalidates
-     * layout and the next read forces the browser to recompute it — a
-     * thrash that costs more the more people are talking, which is exactly
-     * backwards. Both the layer's box and each duck's position are read
-     * first, into a list reused between frames, and only then is anything
-     * touched.
-     */
-    const box = says.getBoundingClientRect();
-    const band = safeBand(box);
-    placements.length = 0;
-    for (const [id, node] of bubbles) {
-      const at = view.screenOf(id);
-      /*
-       * A duck outside the window has no bubble. The world WRAPS, so a duck
-       * two screens away still projects to a real position — it is simply
-       * one nobody can see, and a bubble hanging there is a sentence with
-       * nothing saying it.
-       */
-      const x = at ? at.x - box.left : 0;
-      const duckY = at ? at.y - box.top : 0;
-      const y = duckY - (at?.r ?? 0) - SAY_GAP;
-      const off = !at ||
-        // Off the sides, or off the top and bottom of the window entirely.
-        x < 0 || x > box.width || duckY < 0 || duckY > box.height ||
-        // Or the bubble would land on the chrome.
-        y - node.offsetHeight < band.top || duckY > band.bottom;
-      placements.push({ node, x, y, off });
-    }
-    for (const p of placements) {
-      p.node.hidden = p.off;
-      if (p.off) continue;
-      p.node.style.transform = `translate(-50%, -100%) translate(${p.x}px, ${p.y}px)`;
-    }
-  }
-
-  /**
-   * Bring the bubbles into step with what the pond just said.
-   *
-   * The server only sends a `say` while it is live, so a duck whose bubble
-   * has expired simply stops mentioning it — there is no separate expiry
-   * to run here, and nothing to get out of step with.
-   */
-  function syncSays(list: PondDuck[]): void {
-    const live = new Set<string>();
-    for (const d of list) {
-      if (!d.say?.text) continue;
-      live.add(d.id);
-      let node = bubbles.get(d.id);
-      if (!node) {
-        node = el("p", "p-say");
-        bubbles.set(d.id, node);
-        says.append(node);
-      }
-      if (node.textContent !== d.say.text) node.textContent = d.say.text;
-    }
-    for (const [id, node] of bubbles) {
-      if (live.has(id)) continue;
-      node.remove();
-      bubbles.delete(id);
-    }
-    positionSays();
-  }
-
-  /**
-   * Zoom controls — pond.06 to pond.09 in the deck.
-   *
-   * Pinch and wheel are the direct way; these are the discoverable one, and
-   * the only one available to somebody who cannot pinch. Each steps one rung
-   * of the ladder and glides, so the zoom that arrives is always integral.
-   */
-  const zoom = el("div", "p-zoom");
-  const zoomBtn = (label: string, aria: string, dir: 1 | -1) => {
-    const b = el("button", "p-icon-btn", label);
-    b.type = "button";
-    b.setAttribute("aria-label", aria);
-    b.addEventListener("click", () => {
-      const next = view.camera.step(dir);
-      // null at the ends of the ladder. Disable rather than no-op silently,
-      // so the control tells the truth about what it can do.
-      // A press is answered at once and settles — see easeOutCubic. The
-      // considered glides (looking at a duck, the arrival) keep CAM_UI and
-      // its ease-in-out.
-      if (next !== null) {
-        view.camera.glide({ cell: next }, CAM_ZOOM, performance.now(), easeOutCubic);
-      }
-      syncZoom();
-    });
-    return b;
-  };
-  const zoomIn = zoomBtn(t("pond.07"), t("pond.06"), 1);
-  const zoomOut = zoomBtn(t("pond.09"), t("pond.08"), -1);
-  const syncZoom = () => {
-    zoomIn.disabled = view.camera.step(1) === null;
-    zoomOut.disabled = view.camera.step(-1) === null;
-  };
-  zoom.append(zoomIn, zoomOut);
-
-  root.append(stage, says, hud, zoom, cta, wordmark, overlay);
-
+  root.append(stage, bubbles.root, hud, zoom.root, bar.root, wordmark, overlay);
 
   // A handle for looking at the real thing in a real browser. The pond is
   // canvas, so nothing about its state is visible in the DOM inspector —
@@ -416,244 +250,15 @@ export async function pondScreen(root: HTMLElement, bootstrap: Bootstrap): Promi
    */
   const unwatchSize = watchSize(canvas, fit);
   view.start();
-  syncZoom();
+  zoom.sync();
   // A pinch changes the zoom without touching a button, so the buttons have
   // to notice. Cheap, and only while something is happening.
-  const zoomPoll = window.setInterval(syncZoom, 500);
+  const zoomPoll = window.setInterval(zoom.sync, 500);
+
+  root.append(flock.pill, flock.sheet);
 
   // ── the pond itself ───────────────────────────────────────────────────
-  //
-  // The whistle's state is declared BEFORE `refresh`, because refresh calls
-  // `syncCount`. Declared after, it sat in the temporal dead zone during
-  // the first refresh, threw, and was caught by refresh's own error handler
-  // — so a working pond reported "the pond is not answering". The second
-  // time this exact shape of bug has bitten in this file.
   let ducks: PondDuck[] = [];
-  /**
-   * The whistle.
-   *
-   * "The count IS the whistle" — tapping it opens the gather list, so the
-   * gesture costs no chrome over the water. Picking a card calls that
-   * card's ducks in and pushes everyone else clear of the frame; the label
-   * reads "30 of 113" while it is active.
-   */
-  let calling: string | null = null;
-  const sheet = el("div", "p-sheet");
-  sheet.hidden = true;
-
-  const syncCount = () => {
-    if (calling === null) {
-      count.textContent =
-        ducks.length === 0 ? t("live.count.none")
-        : ducks.length === 1 ? t("live.count.one")
-        : t("live.count", { n: String(ducks.length) });
-      return;
-    }
-    const n = ducks.filter((d) => d.keeper === calling).length;
-    count.textContent = t("live.count.of", { n: String(n), total: String(ducks.length) });
-  };
-
-  /*
-   * ══ A FILTER YOU CAN SEE, AND LEAVE ══
-   * Whistling gathers one keeper's ducks and leaves the rest of the pond
-   * where it is. That is a MODE, and the only sign of it was the count
-   * quietly changing from "13 ducks" to "5 of 13" — which reads as the
-   * pond having lost ducks rather than as you having narrowed it.
-   *
-   * So the pill says whose circle you are in, and carries its own way out.
-   * A mode with no visible exit is a trap, and this one is easy to enter
-   * by tapping the count to see what it does.
-   */
-  const whistle = el("div", "p-whistle");
-  whistle.hidden = true;
-  const whistleWho = el("span", "p-whistle-who", "");
-  whistle.append(
-    whistleWho,
-    button("p-whistle-x", "✕", () => call(null), t("pond.03")),
-  );
-
-  const call = (keeper: string | null) => {
-    calling = keeper;
-    view.gather(keeper === null ? null : (d) => d.keeper === keeper);
-    whistle.hidden = keeper === null;
-    whistleWho.textContent = keeper === null ? "" : t("live.whistling", { keeper });
-
-    /*
-     * ══ THE FLOCK COMES TO YOU ══
-     * `gather` rings the called ducks around the CAMERA, not around the
-     * middle of the world — so whistling never needs to move the view, and
-     * you are always already looking at what answered. The prototype
-     * gathers at world centre and then flies the camera there, which is
-     * the same intent by a longer route; this way nothing moves under you.
-     *
-     * Clearing IS the way home though: back to the middle at the pond's
-     * own zoom. It is the only undo for a zoom and a pan, so somebody who
-     * has wandered into a corner is never stranded there.
-     */
-    if (keeper === null) view.home();
-
-    syncCount();
-    sheet.hidden = true;
-    scrim.remove();
-  };
-
-  /*
-   * ══ WHISTLE FOR ══
-   * One row per thing you can call, each with how many ducks answer to it,
-   * ordered by how many — the biggest circle first, because that is the one
-   * most likely to be wanted and the one that best explains what the list
-   * is for.
-   *
-   * "Everyone" is always first and is never absent: a filter list whose
-   * only rows are filters gives you no way back to the whole pond.
-   */
-  const openGather = () => {
-    sheet.replaceChildren();
-    sheet.append(el("p", "p-field-label", t("pond.04")));
-
-    const byKeeper = new Map<string, number>();
-    for (const d of ducks) {
-      if (d.keeper) byKeeper.set(d.keeper, (byKeeper.get(d.keeper) ?? 0) + 1);
-    }
-
-    const rows: { key: string | null; label: string; count: number }[] = [
-      { key: null, label: t("live.everyone"), count: ducks.length },
-      ...[...byKeeper.entries()]
-        .sort((a, b) => b[1] - a[1])
-        .map(([k, n]) => ({ key: k, label: t("live.whistling", { keeper: k }), count: n })),
-    ];
-
-    const list = el("div", "p-glist");
-    for (const row of rows) {
-      const b = button("p-grow", "", () => call(row.key));
-      b.append(row.label, el("i", "p-grow-n", String(row.count)));
-      // Pressed, not just coloured: this is the one control that reports
-      // which of several states the pond is in.
-      b.setAttribute("aria-pressed", String(calling === row.key));
-      b.classList.toggle("on", calling === row.key);
-      list.append(b);
-    }
-    sheet.append(list);
-
-    // Only a keeper's own ducks can be whistled for. An unclaimed card has
-    // no name to call, so it is simply part of the pond.
-    if (byKeeper.size === 0) sheet.append(el("p", "p-note", t("live.nokeepers")));
-
-    sheet.hidden = false;
-    root.append(scrim);
-  };
-
-  const scrim = el("div", "p-scrim");
-  scrim.addEventListener("click", () => {
-    sheet.hidden = true;
-    scrim.remove();
-  });
-
-  count.addEventListener("click", openGather);
-
-  root.append(whistle, sheet);
-
-  /**
-   * ══ THE ARRIVAL IS THE MOMENT THE WHOLE THING EXISTS FOR ══
-   *
-   * The prototype's sequence, and every beat of it is deliberate:
-   *
-   *   1. START WIDE. The fall and the fortune's effect need room — a 大吉
-   *      firework cropped to a close-up is not a firework.
-   *   2. DROP IT WHERE IT SHOULD APPEAR: a little above centre of the
-   *      VISIBLE frame, so the sheet that rises later never covers it.
-   *      Expressed as a fraction of what can be seen, because the world is
-   *      far bigger than the window.
-   *   3. Once the effect has READ — 850ms for 大吉, which is the loudest,
-   *      700 for the rest — close in on the duck. This is the moment the
-   *      card exists for, and a duck you have to look for is not a moment.
-   *   4. The sheet waits for all of that. Showing it immediately would put
-   *      chrome on top of the one thing this whole flow is for.
-   *
-   * What this replaced was a sheet containing a PICTURE of a duck, shown
-   * instantly. Everything above was already built and none of it ran.
-   */
-  function playArrival(
-    fortune: number,
-    tint: number,
-    sheet: HTMLElement,
-    onSheet: () => void,
-  ): () => void {
-    const id = "arrival-preview";
-    // Wide, and at the pond's own framing rather than wherever the camera
-    // was left. There is nothing to look at yet but the water it will hit.
-    view.camera.snap({ cell: HOME_CELL });
-    const at = view.frameAt(0.5, ARRIVAL_DROP_Y);
-    const duck = view.addLocal({
-      id, slug: id, fortune, tint, stickers: [], paint: "", name: "", message: "",
-      created: Date.now(), bumps: 0, rescues: 0, fire: null, say: null, keeper: null,
-      mine: true,
-      // This screen closes in on it itself, on its own schedule.
-      selfDirected: true,
-    }, at);
-    view.arrive(duck);
-
-    const timers = [
-      /*
-       * Close in, once the effect has said its piece — and centre it in the
-       * water the sheet is ABOUT to leave, not in the whole screen. The
-       * sheet is laid out already precisely so it can be measured here.
-       */
-      window.setTimeout(
-        () => {
-          const covered = sheet.getBoundingClientRect().height;
-          view.focusClear(id, closeCell(covered), covered, ARRIVAL_CLOSE_MS);
-        },
-        fortune === 0 ? ARRIVAL_CLOSE_GREAT_MS : ARRIVAL_CLOSE_WAIT_MS,
-      ),
-      // And only then the sheet.
-      window.setTimeout(
-        onSheet,
-        prefersReducedMotion() ? ARRIVAL_SHEET_REDUCED_MS
-          : fortune === 0 ? ARRIVAL_SHEET_GREAT_MS : ARRIVAL_SHEET_MS,
-      ),
-    ];
-
-    return () => {
-      timers.forEach(clearTimeout);
-      view.removeLocal(id);
-    };
-  }
-
-  /**
-   * The closest rung that still leaves the duck room to be looked at.
-   *
-   * The block is the duck plus the tag above it — 30 sprite cells, not 24 —
-   * because the tag is what a person is reading as much as the duck.
-   */
-  function closeCell(coveredCss: number): number {
-    const water = Math.max(0, view.stageHeight() - coveredCss);
-    const BLOCK_CELLS = GRID + -TAG.Y;
-    /*
-     * ══ DEVICE PIXELS ARE NOT CSS PIXELS ══
-     * `cell` is DEVICE pixels per sprite pixel, so `BLOCK_CELLS * cell` is
-     * a device-pixel height — and it was being compared against `water`,
-     * which `stageHeight` returns in CSS pixels. On any retina screen that
-     * made the block read twice its real size, so every rung failed the
-     * test and this fell through to the minimum almost always.
-     *
-     * Two things followed. The fortune arrival never closed in as far as
-     * it was written to. And the landing after a release was framed at
-     * whatever the pond was already at — which is HOME_CELL — so the
-     * pull-back on Done had nothing to pull back FROM and read as broken.
-     * Reported as exactly that: "the zoom out only after click done is not
-     * working."
-     *
-     * `dpr()` is clamped to 2, so the conversion is the view's own, not
-     * `window.devicePixelRatio`.
-     */
-    const blockCss = (BLOCK_CELLS * 1) / view.pxPerCss();
-    for (const cell of [ARRIVAL_CLOSE_CELL, 6, 4, 3, 2]) {
-      if (cell < ARRIVAL_MIN_CELL) break;
-      if (blockCss * cell <= water * ARRIVAL_BLOCK_SHARE) return cell;
-    }
-    return ARRIVAL_MIN_CELL;
-  }
 
   /**
    * Watch your own duck come down.
@@ -767,7 +372,7 @@ export async function pondScreen(root: HTMLElement, bootstrap: Bootstrap): Promi
          */
         duck.selfDirected = true;
         view.camera.snap({ x: duck.wx, y: duck.wy });
-        view.focusClear(duck.id, closeCell(covered), covered, 0);
+        view.focusClear(duck.id, closeCell(view, covered), covered, 0);
         view.arrive(duck);
         return;
       }
@@ -777,74 +382,6 @@ export async function pondScreen(root: HTMLElement, bootstrap: Bootstrap): Promi
     // It is in the pond somewhere; the next poll will place it.
     console.warn("[pond] released duck has not appeared yet:", id);
   }
-
-  /**
-   * What the list currently says, so it is only rebuilt when it is wrong.
-   *
-   * A poll lands every twenty seconds. Rebuilding blindly would replace
-   * the button under somebody's finger four times a minute — and a
-   * focused element that is removed drops focus to the document body,
-   * which on this page means being thrown out of the pond and back to the
-   * start of the tab order, silently, while reading.
-   */
-  let srSignature = "";
-
-  const syncSr = (): void => {
-    const signature = ducks.map((d) => `${d.id}:${d.name}:${d.fire ? 1 : 0}`).join("|");
-    if (signature === srSignature) return;
-    srSignature = signature;
-
-    /*
-     * Whose button had focus, and WHERE it was.
-     *
-     * The id alone is not enough. A duck can be taken out between polls,
-     * and then there is no button to hand focus back to — so focus drops
-     * to the document body, which means being thrown silently to the very
-     * start of the tab order while reading. The position is the fallback:
-     * if that particular duck is gone, focus lands where it was standing,
-     * which is the same thing a list does when you delete a row.
-     */
-    const focused = document.activeElement;
-    const wasIn = focused instanceof HTMLElement && srList.contains(focused);
-    const keep = wasIn ? (focused as HTMLElement).dataset.duck : null;
-    const keepAt = wasIn
-      ? [...srList.querySelectorAll(".p-sr-btn")].indexOf(focused as HTMLElement)
-      : -1;
-
-    srList.replaceChildren();
-    for (const duck of ducks) {
-      const who = duck.name || t("live.sr.anon");
-      // Boolean(), not a truthiness test on a field that is `undefined`
-      // as often as `null` — that exact slip once set thirteen ducks on
-      // fire at once.
-      const label = Boolean(duck.fire)
-        ? t("live.sr.burning", { name: who })
-        : t("live.sr.duck", { name: who, fortune: fortuneTitle(duck.fortune) });
-      const item = el("li", "");
-      const open = button("p-sr-btn", label, () => {
-        const placed = view.find(duck.id);
-        if (!placed) return;
-        view.lookAt(duck.id, true);
-        openDuckCard(root, view, placed);
-      });
-      open.dataset.duck = duck.id;
-      item.append(open);
-      srList.append(item);
-    }
-    if (keep) {
-      const again = srList.querySelector<HTMLElement>(`[data-duck="${CSS.escape(keep)}"]`);
-      if (again) {
-        again.focus();
-      } else {
-        // That duck has gone. Stay where it stood — clamped, since the
-        // list is usually shorter now — and fall back to the pond's own
-        // landmark if it emptied entirely.
-        const left = [...srList.querySelectorAll<HTMLElement>(".p-sr-btn")];
-        const at = left[Math.min(Math.max(keepAt, 0), left.length - 1)];
-        (at ?? count).focus();
-      }
-    }
-  };
 
   /*
    * Which duck in the water is this browser's, if any.
@@ -875,11 +412,11 @@ export async function pondScreen(root: HTMLElement, bootstrap: Bootstrap): Promi
       // list is stamped, and the stamp is exact: see `markMine`.
       markMine(ducks, mineId);
       view.setDucks(ducks);
-      syncSays(ducks);
-      syncCount();
-      syncSr();
+      bubbles.sync(ducks);
+      flock.sync(ducks);
+      srList.sync(ducks);
     } catch (err) {
-      count.textContent =
+      flock.count.textContent =
         err instanceof ApiError && err.status === 0 ? t("live.offline") : t("live.error");
     }
   };
@@ -928,7 +465,7 @@ export async function pondScreen(root: HTMLElement, bootstrap: Bootstrap): Promi
         mineId = held.id;
         markMine(ducks, mineId);
         view.setDucks(ducks);
-        syncSr();
+        srList.sync(ducks);
         // Only on arrival. A camera that jumps seconds later, under
         // somebody already looking around, is worse than no framing.
         if (onTime && bootstrap.link) {
@@ -936,49 +473,11 @@ export async function pondScreen(root: HTMLElement, bootstrap: Bootstrap): Promi
           if (found) view.camera.snap({ x: found.wx, y: found.wy });
         }
       }
-      if (!onTime && recallEditKey() !== keyBefore) void syncCta();
+      if (!onTime && recallEditKey() !== keyBefore) void bar.sync();
     };
     const soon = await within(holding, 1500);
     if (soon) apply(soon, true);
     else void holding.then((late) => apply(late, false), () => {});
-  }
-
-  // ── what this visitor can do ──────────────────────────────────────────
-  //
-  // Re-checked rather than remembered: the CTA is built once, and after a
-  // duck is released the session is spent — so leaving it on screen offers
-  // a second fortune that the server will refuse. `syncCta` runs again when
-  // the flow hands back.
-  /*
-   * ══ READ THE KEY, DO NOT REMEMBER IT ══
-   * This was captured once when the pond screen was built. But the private
-   * link is written DURING this screen's lifetime — the release flow saves
-   * it and then asks the bar to rebuild — so the one person guaranteed to
-   * have just got a duck was the one shown the bar for having none.
-   */
-  const hasDuck = (): string | null => recallEditKey();
-
-  /*
-   * Two things ask for the bar at once often enough: settings closing while
-   * a release hands back, or either of those during the first build. Each
-   * call empties the bar and then waits on the network, so two of them in
-   * flight both emptied it and then both filled it: two rows of buttons.
-   * Only the newest call builds.
-   */
-  let ctaAsk = 0;
-
-  async function syncCta(): Promise<SessionState> {
-    const ask = ++ctaAsk;
-    cta.replaceChildren();
-    // The key goes with the question: `keeperOffer` cannot be answered for
-    // somebody returning to a card later without knowing which duck is
-    // theirs. Null when they have none, which is most people.
-    const session = await api.session(hasDuck())
-      .catch(() => ({ active: false }) as SessionState);
-    if (ask === ctaAsk) buildCta(session);
-    // Handed back so the caller can decide whether a tap goes straight to
-    // the arrival, rather than asking the server the same question twice.
-    return session;
   }
 
   /**
@@ -1011,11 +510,11 @@ export async function pondScreen(root: HTMLElement, bootstrap: Bootstrap): Promi
        * shoves it out of frame while it is still falling. The whistle
        * belongs to browsing the pond, and this is not that.
        */
-      call(null);
+      flock.call(null);
       releaseFlow({
         root: overlay,
         fortune: session.fortune ?? 1,
-        playArrival,
+        playArrival: (fortune, tint, sheet, onSheet) => playArrival(view, fortune, tint, sheet, onSheet),
         // The keeper of the card that was TAPPED — from the session, which
         // knows the card. It used to be inferred from the ducks on screen,
         // which quietly stopped working the moment the pond held ducks from
@@ -1026,7 +525,7 @@ export async function pondScreen(root: HTMLElement, bootstrap: Bootstrap): Promi
           releasing = false;
           overlay.replaceChildren();
           resumePolling();
-          void syncCta();
+          void bar.sync();
         },
         /*
          * The duck is in. It goes into the water NOW, behind the card that
@@ -1056,390 +555,12 @@ export async function pondScreen(root: HTMLElement, bootstrap: Bootstrap): Promi
           overlay.replaceChildren();
           if (mineId) view.pullBackTo(mineId);
           resumePolling();
-          void syncCta();
+          void bar.sync();
         },
       });
   }
 
-  function buildCta(session: SessionState): void {
-    // Only the two-glyph state is a row; every other state is a wide button.
-    cta.classList.remove("p-cta-glyphs");
-    const mine = hasDuck();
-    if (session.active && !session.spent) {
-    // A fortune is waiting. This is the only CTA that ever appears, and it
-    // is the whole reason the pond can be the default screen: someone with
-    // nothing to make sees a pond, not a form.
-    /*
-     * ══ THE BAR SAYS WHERE YOU ARE IN THE FLOW ══
-     * The prototype's pond CTA has three states and this had one. It said
-     * "Decorate it" whether you had never started or were three screens
-     * deep with a half-decorated duck saved — so the button that resumed
-     * your work was worded as though it would begin it.
-     *
-     * COPY.md code.02 / code.06. The one adaptation: the prototype reaches
-     * the pond AFTER the arrival, so its CTA is always a resume. Here the
-     * pond is the default screen, so a session with no draft is genuinely
-     * a start and says so.
-     */
-    /*
-     * ══ AND THE OFFER, EVEN HERE ══
-     * This branch used to `return` before the offer was ever considered,
-     * so somebody coming back to an unclaimed card — a fresh tap, a duck
-     * they already made — saw "Decorate it" and no way to keep the card.
-     * The path existed on the server and nothing could reach it. Codex
-     * traced it from the client wrapper inward.
-     *
-     * Both are true at once and both belong on screen: there is a fortune
-     * waiting, AND this card is going spare.
-     */
-    const resuming = loadDraft() !== null;
-    const go = el(
-      "button",
-      "p-btn p-btn-quiet",
-      resuming ? t("code.02") : t("arrival.04"),
-    );
-    go.type = "button";
-    go.addEventListener("click", () => beginRelease(session));
-    cta.append(go);
-    if (session.keeperOffer && !offerDismissed()) cta.append(keeperGlyph());
-    return;
-  }
-
-    /*
-     * No fortune waiting, and no duck of your own: the card is the only way
-     * to get one, and saying so is kinder than an empty bar that leaves
-     * somebody wondering what the pond wants from them.
-     */
-    if (!mine) {
-      const hint = el("button", "p-btn p-btn-quiet", t("code.06"));
-      hint.type = "button";
-      hint.disabled = true;
-      cta.append(hint);
-      return;
-    }
-
-    /*
-     * ══ ONCE YOUR DUCK IS IN, THE BAR GETS OUT OF THE WAY ══
-     * There is nothing you still owe it — the pond IS the destination —
-     * so the wide button goes and leaves two quiet glyphs: say something,
-     * and your duck's settings. A CTA here would be asking for an action
-     * that does not exist.
-     *
-     * This used to append a "Back to the pond" button while the comment
-     * beside it said the CTA hides entirely. The comment was right.
-     */
-    cta.classList.add("p-cta-glyphs");
-    cta.append(sayButton(), settingsButton());
-
-    /*
-     * ══ AN INVITATION NEEDS WORDS — AND THE SHEET IS WHERE THEY GO ══
-     * The first version was a wide labelled row above the glyphs, on the
-     * argument that a glyph cannot explain an action nobody has heard of.
-     * Seen on a phone it was wrong in two ways at once: it dominated a bar
-     * whose whole job is to get out of the way, and its dismiss sat in the
-     * row as a third control competing with the two that matter.
-     *
-     * The words were never the problem — their PLACE was. They belong in
-     * the sheet, which is where somebody who taps has actually stopped to
-     * read. So the bar gets a third glyph the same size as the other two,
-     * and the explanation, the decision and the way to decline all live
-     * one tap in.
-     *
-     * That also fixes something worse than layout: the row CLAIMED the
-     * card the moment it was pressed and explained afterwards. The sheet's
-     * primary claims now, after the reading — and "no thanks" has an
-     * honest place to be, which it could not have once the card was
-     * already taken.
-     */
-    if (session.keeperOffer && !offerDismissed()) cta.append(keeperGlyph());
-  }
-
-  /*
-   * ══ DISMISSED FOR THIS CARD, NOT FOR EVER ══
-   * One global flag meant shrugging at a friend's card in a bar silenced
-   * the offer on every card this browser ever meets afterwards — including
-   * a card of your own. Codex found it.
-   *
-   * Keyed on the duck instead. The offer only ever appears when you have a
-   * duck FROM the card being offered, so the duck identifies the card
-   * without the client ever learning the serial — which it must not, since
-   * the serial is half of what a claim is keyed on and the server
-   * deliberately never sends it.
-   */
-  const OFFER_KEY = "pond.keeper.offer.dismissed";
-  const offerKeyFor = (): string => `${OFFER_KEY}.${hasDuck() ?? "none"}`;
-  const offerDismissed = (): boolean => {
-    try {
-      return localStorage.getItem(offerKeyFor()) === "1";
-    } catch {
-      // Private mode, or storage turned off. Showing the offer is the
-      // safer failure: it can be dismissed again, and never seeing it is
-      // the thing this whole feature exists to fix.
-      return false;
-    }
-  };
-
-  function keeperGlyph(): HTMLElement {
-    const b = button("p-glyph", "", () => {
-      pausePolling();
-      // Read now, not closed over: this button outlives the bar that made it.
-      const key = hasDuck() ?? undefined;
-      void myDuckName(key).then((suggestName) => {
-        cardSetup({
-          root: overlay,
-          compact: true,
-          offer: true,
-          editKey: key,
-          suggestName,
-          /*
-           * Mapped from the status, not from a boolean. 409 is the only
-           * one that means somebody else has it; 401 means this tap's
-           * session has expired, which is a different sentence and a
-           * different thing to do about it.
-           */
-          onClaim: () => api.claimFirst(key).then(
-            (r) => (r.ok ? "ok" as const : "kept" as const),
-            (err: unknown) => {
-              if (!(err instanceof ApiError)) return "error" as const;
-              if (err.status === 409) return "kept" as const;
-              if (err.status === 401) return "expired" as const;
-              return "error" as const;
-            },
-          ),
-          onDecline: () => {
-            try {
-              localStorage.setItem(offerKeyFor(), "1");
-            } catch {
-              // Offered again next time, which is a smaller problem than
-              // never offering it at all.
-            }
-          },
-          onDone: () => {
-            overlay.replaceChildren();
-            resumePolling();
-            void syncCta();
-          },
-        });
-      });
-    }, t("keeper.19"));
-    b.append(icon("card", 22));
-    return b;
-  }
-
-  /**
-   * What they signed their duck with, for the name field to start from.
-   *
-   * Asking somebody what to call them twice in two minutes is what makes
-   * software feel like paperwork — and it is the same question both times.
-   * Taken from the pond we already polled, so it costs no request.
-   */
-  async function myDuckName(key?: string): Promise<string | undefined> {
-    if (!key) return undefined;
-    try {
-      const { duck } = await api.mine(key);
-      const name = typeof duck?.name === "string" ? duck.name.trim() : "";
-      return name || undefined;
-    } catch {
-      /*
-       * A prefill is a courtesy. Nothing here is worth blocking the sheet
-       * for, and an empty name field is exactly what the screen looked
-       * like before this existed.
-       *
-       * Asked of the server rather than read off the pond, because the
-       * pond's duck list is the pond's — see the note on the screen-reader
-       * list — and reaching into it for one string would be the first
-       * thing to break the next time it is rearranged.
-       */
-      return undefined;
-    }
-  }
-
-  /** Say something. Sixty characters, forty-five seconds, once per five minutes. */
-  function sayButton(): HTMLElement {
-    const b = button("p-glyph", "", () => openSay(), t("say.01"));
-
-    /*
-     * ══ THE WAIT IS SHOWN, NOT DISCOVERED ══
-     * The cooldown used to be invisible until you had written a message,
-     * tapped send, and been refused — so the only way to find out the pond
-     * wanted you quiet was to be turned away after doing the work.
-     *
-     * The button carries it instead. While the duck is quiet the glyph is
-     * replaced by the time remaining and the control is disabled; when it
-     * runs out the glyph comes back and it is live again. Nothing is
-     * hidden and nothing is wasted.
-     *
-     * The countdown is a CONVENIENCE, never the enforcement — that is one
-     * atomic INSERT on the server. Clearing the browser's storage buys an
-     * enabled button and a refusal a second later.
-     */
-    /*
-     * The description the button points at while it is counting. Its own
-     * element because `aria-describedby` needs an id to aim at, and it is
-     * visually hidden because the digits beside it already say it.
-     */
-    const quiet = el("span", "p-sr-text");
-    quiet.id = `say-quiet-${Math.random().toString(36).slice(2, 8)}`;
-
-    const tick = (): void => {
-      const left = quietFor();
-      b.disabled = left > 0;
-      b.classList.toggle("p-glyph-quiet", left > 0);
-      if (left > 0) {
-        // m:ss, because "273 seconds" is a number and "4:33" is a wait.
-        const mm = Math.floor(left / 60);
-        const ss = String(left % 60).padStart(2, "0");
-        /*
-         * ══ THE NAME STAYS PUT; THE TIME IS A DESCRIPTION ══
-         * This rewrote the button's accessible NAME every second, which
-         * makes the control appear to become a different control once a
-         * second — some screen readers re-announce it continuously, and a
-         * name that changes under you is the one thing a name must not do.
-         *
-         * The name is now constant. The countdown is a description, and
-         * the digits themselves are hidden from the reader: they are the
-         * same information as the description, and hearing "four colon
-         * one two" between announcements helps nobody.
-         */
-        const count = el("span", "p-glyph-count", `${mm}:${ss}`);
-        count.setAttribute("aria-hidden", "true");
-        b.replaceChildren(count, quiet);
-        quiet.textContent = t("live.say.wait", { time: `${mm}:${ss}` });
-        b.setAttribute("aria-label", t("say.01"));
-        b.setAttribute("aria-describedby", quiet.id);
-      } else {
-        b.replaceChildren(icon("chat", 22));
-        b.setAttribute("aria-label", t("say.01"));
-        b.removeAttribute("aria-describedby");
-      }
-    };
-    tick();
-
-    /*
-     * Once a second while it is counting, and the interval stops itself
-     * when the button leaves the document — the CTA is rebuilt on every
-     * `syncCta`, and a timer per rebuild would pile up for the life of the
-     * page. Same rule as the orbit's, for the same reason.
-     */
-    const timer = window.setInterval(() => {
-      if (!b.isConnected) { window.clearInterval(timer); return; }
-      tick();
-    }, 1000);
-    return b;
-  }
-
-  function settingsButton(): HTMLElement {
-    const b = button("p-glyph", "", () => {
-      pausePolling();
-      mineScreen({
-        root: overlay,
-        // Read again rather than closed over: this button can outlive the
-        // bar that made it by a whole screen.
-        editKey: hasDuck()!,
-        onPond: () => {
-          overlay.replaceChildren();
-          resumePolling();
-          void syncCta();
-        },
-      });
-    }, t("say.09"));
-    b.append(icon("gear", 22));
-    return b;
-  }
-
-  /**
-   * The say sheet.
-   *
-   * The cooldown is stated by the server, not guessed at here: a client
-   * that counts down its own ten minutes disagrees with the server the
-   * moment a tab sleeps, and then refuses something that would have been
-   * allowed. So the field is always open, and a refusal comes back with
-   * the real number of minutes left.
-   */
-  function openSay(): void {
-    /*
-     * Floats rather than rising. Sixty characters over a pond you are
-     * still meant to be watching, and anchored to the top so the keyboard
-     * slides up underneath it instead of shoving the whole screen. See
-     * `floater`.
-     */
-    const { root: sheetRoot, body: wrap } = floater();
-    // Assigned once the sheet is on the page; see the end of this function.
-    let dialog: Dialog | null = null;
-    const close = (): void => dialog?.close();
-    // Heading then body, like every other sheet. It was an eyebrow, which
-    // is a kicker ABOVE a heading — so this sheet had a kicker and no
-    // heading at all.
-    wrap.append(
-      el("h2", "p-title", t("say.02")),
-      el("p", "p-body", t("say.03")),
-    );
-
-    const note = el("p", "p-note", "");
-    note.hidden = true;
-    const input = field({
-      label: "", placeholder: t("say.04"), max: SAY_MAX_CHARS,
-    });
-    // The heading already names the field; a label under it would be the
-    // same words twice.
-    input.wrap.querySelector(".p-field-label")?.remove();
-
-    const send = button("p-btn", t("say.05"), () => {
-      const text = input.input.value.trim();
-      if (!text) return;
-      send.disabled = true;
-      void api.say(hasDuck()!, text).then(
-        (res) => {
-          // The server said how long this duck stays quiet; the button
-          // outside is about to start counting it down.
-          if (typeof res.cooldown === "number") rememberQuiet(res.cooldown);
-          close();
-          void refresh();
-          void syncCta();
-        },
-        (err: unknown) => {
-          send.disabled = false;
-          note.hidden = false;
-          /*
-           * A refusal is not a failure. The cooldown is the DESIGN — it is
-           * what keeps the pond ambient rather than a chat room — so it
-           * says when, not just no. `retryAfter` comes off the error
-           * because `request` throws on any non-2xx and carries it there.
-           */
-          const cooling = err instanceof ApiError && err.status === 429;
-          // Refused because it is still quiet: take the server's figure,
-          // which is authoritative, and let the button show it.
-          if (cooling && err.retryAfter > 0) {
-            rememberQuiet(err.retryAfter);
-            void syncCta();
-          }
-          note.textContent = cooling
-            ? t("say.07", {
-                minutes: String(Math.max(1, Math.ceil(err.retryAfter / 60))),
-              })
-            : t("say.08");
-        },
-      );
-    });
-
-    const actions = el("div", "p-actions");
-    actions.append(send, button("p-btn p-btn-quiet", t("say.06"), close));
-    wrap.append(input.wrap, note, actions);
-    overlay.replaceChildren(sheetRoot);
-    // A dialog, so Escape puts it away and focus goes back to the glyph
-    // that opened it. The field still takes focus straight after: this
-    // sheet is one field, and opening it is asking to type.
-    dialog = openDialog(wrap, {
-      label: t("say.02"),
-      onClose: () => {
-        if (sheetRoot.isConnected) overlay.replaceChildren();
-      },
-    });
-    input.input.focus();
-  }
-
-  const session = await syncCta();
-
+  const session = await bar.sync();
 
   // Arrival zoom: land at arm's length from your own duck rather than
   // somewhere out there.

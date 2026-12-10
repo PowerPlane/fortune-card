@@ -4534,6 +4534,278 @@ function openDuckCard(root, view2, duck) {
   view2.lookAtAbove(duck.id, window.innerHeight - panel.getBoundingClientRect().top);
 }
 
+// src/client/ui/duck-list.ts
+function duckList(opts) {
+  const root = el("ul", "p-sr");
+  root.setAttribute("aria-label", t("pond.13"));
+  root.setAttribute("role", "list");
+  let signatureNow = "";
+  const sync = (ducks) => {
+    const signature = ducks.map((d) => `${d.id}:${d.name}:${d.fire ? 1 : 0}`).join("|");
+    if (signature === signatureNow) return;
+    signatureNow = signature;
+    const focused = document.activeElement;
+    const wasIn = focused instanceof HTMLElement && root.contains(focused);
+    const keep = wasIn ? focused.dataset.duck : null;
+    const keepAt = wasIn ? [...root.querySelectorAll(".p-sr-btn")].indexOf(focused) : -1;
+    root.replaceChildren();
+    for (const duck of ducks) {
+      const who = duck.name || t("live.sr.anon");
+      const label = Boolean(duck.fire) ? t("live.sr.burning", { name: who }) : t("live.sr.duck", { name: who, fortune: fortuneTitle(duck.fortune) });
+      const item = el("li", "");
+      const open = button("p-sr-btn", label, () => opts.onOpen(duck.id));
+      open.dataset.duck = duck.id;
+      item.append(open);
+      root.append(item);
+    }
+    if (keep) {
+      const again = root.querySelector(`[data-duck="${CSS.escape(keep)}"]`);
+      if (again) {
+        again.focus();
+      } else {
+        const left = [...root.querySelectorAll(".p-sr-btn")];
+        const at = left[Math.min(Math.max(keepAt, 0), left.length - 1)];
+        (at ?? opts.fallback).focus();
+      }
+    }
+  };
+  return { root, sync };
+}
+
+// src/client/ui/say-bubbles.ts
+var SAY_GAP = 6;
+function sayBubbles(screenOf) {
+  const root = el("div", "p-says");
+  root.setAttribute("aria-live", "polite");
+  const bubbles = /* @__PURE__ */ new Map();
+  const placements = [];
+  function safeBand(box) {
+    const clear = (sel, edge) => {
+      const e = document.querySelector(sel);
+      if (!e) return edge === "top" ? 0 : box.height;
+      const r = e.getBoundingClientRect();
+      if (!r.height) return edge === "top" ? 0 : box.height;
+      return edge === "top" ? r.bottom - box.top : r.top - box.top;
+    };
+    return { top: Math.max(0, clear(".p-hud", "top")), bottom: clear(".p-cta", "bottom") };
+  }
+  function position() {
+    if (!bubbles.size) return;
+    const box = root.getBoundingClientRect();
+    const band = safeBand(box);
+    placements.length = 0;
+    for (const [id, node] of bubbles) {
+      const at = screenOf(id);
+      const x = at ? at.x - box.left : 0;
+      const duckY = at ? at.y - box.top : 0;
+      const y = duckY - (at?.r ?? 0) - SAY_GAP;
+      const off = !at || // Off the sides, or off the top and bottom of the window entirely.
+      x < 0 || x > box.width || duckY < 0 || duckY > box.height || // Or the bubble would land on the chrome.
+      y - node.offsetHeight < band.top || duckY > band.bottom;
+      placements.push({ node, x, y, off });
+    }
+    for (const p of placements) {
+      p.node.hidden = p.off;
+      if (p.off) continue;
+      p.node.style.transform = `translate(-50%, -100%) translate(${p.x}px, ${p.y}px)`;
+    }
+  }
+  function sync(list) {
+    const live = /* @__PURE__ */ new Set();
+    for (const d of list) {
+      if (!d.say?.text) continue;
+      live.add(d.id);
+      let node = bubbles.get(d.id);
+      if (!node) {
+        node = el("p", "p-say");
+        bubbles.set(d.id, node);
+        root.append(node);
+      }
+      if (node.textContent !== d.say.text) node.textContent = d.say.text;
+    }
+    for (const [id, node] of bubbles) {
+      if (live.has(id)) continue;
+      node.remove();
+      bubbles.delete(id);
+    }
+    position();
+  }
+  return { root, sync, position };
+}
+
+// src/client/ui/whistle.ts
+function whistle(opts) {
+  let ducks = [];
+  let calling = null;
+  const sheet2 = el("div", "p-sheet");
+  sheet2.hidden = true;
+  const count = el("button", "p-count");
+  count.type = "button";
+  count.setAttribute("aria-label", t("pond.13"));
+  const syncCount = () => {
+    if (calling === null) {
+      count.textContent = ducks.length === 0 ? t("live.count.none") : ducks.length === 1 ? t("live.count.one") : t("live.count", { n: String(ducks.length) });
+      return;
+    }
+    const n = ducks.filter((d) => d.keeper === calling).length;
+    count.textContent = t("live.count.of", { n: String(n), total: String(ducks.length) });
+  };
+  const pill = el("div", "p-whistle");
+  pill.hidden = true;
+  const whistleWho = el("span", "p-whistle-who", "");
+  pill.append(
+    whistleWho,
+    button("p-whistle-x", "✕", () => call(null), t("pond.03"))
+  );
+  const call = (keeper) => {
+    calling = keeper;
+    opts.onCall(keeper);
+    pill.hidden = keeper === null;
+    whistleWho.textContent = keeper === null ? "" : t("live.whistling", { keeper });
+    syncCount();
+    sheet2.hidden = true;
+    scrim.remove();
+  };
+  const openGather = () => {
+    sheet2.replaceChildren();
+    sheet2.append(el("p", "p-field-label", t("pond.04")));
+    const byKeeper = /* @__PURE__ */ new Map();
+    for (const d of ducks) {
+      if (d.keeper) byKeeper.set(d.keeper, (byKeeper.get(d.keeper) ?? 0) + 1);
+    }
+    const rows = [
+      { key: null, label: t("live.everyone"), count: ducks.length },
+      ...[...byKeeper.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ key: k, label: t("live.whistling", { keeper: k }), count: n }))
+    ];
+    const list = el("div", "p-glist");
+    for (const row of rows) {
+      const b = button("p-grow", "", () => call(row.key));
+      b.append(row.label, el("i", "p-grow-n", String(row.count)));
+      b.setAttribute("aria-pressed", String(calling === row.key));
+      b.classList.toggle("on", calling === row.key);
+      list.append(b);
+    }
+    sheet2.append(list);
+    if (byKeeper.size === 0) sheet2.append(el("p", "p-note", t("live.nokeepers")));
+    sheet2.hidden = false;
+    opts.root.append(scrim);
+  };
+  const scrim = el("div", "p-scrim");
+  scrim.addEventListener("click", () => {
+    sheet2.hidden = true;
+    scrim.remove();
+  });
+  count.addEventListener("click", openGather);
+  return {
+    count,
+    pill,
+    sheet: sheet2,
+    sync(list) {
+      ducks = list;
+      syncCount();
+    },
+    call
+  };
+}
+
+// src/client/ui/zoom-controls.ts
+function zoomControls(camera) {
+  const root = el("div", "p-zoom");
+  const zoomBtn = (label, aria, dir) => {
+    const b = el("button", "p-icon-btn", label);
+    b.type = "button";
+    b.setAttribute("aria-label", aria);
+    b.addEventListener("click", () => {
+      const next = camera.step(dir);
+      if (next !== null) {
+        camera.glide({ cell: next }, CAM_ZOOM, performance.now(), easeOutCubic);
+      }
+      sync();
+    });
+    return b;
+  };
+  const zoomIn = zoomBtn(t("pond.07"), t("pond.06"), 1);
+  const zoomOut = zoomBtn(t("pond.09"), t("pond.08"), -1);
+  const sync = () => {
+    zoomIn.disabled = camera.step(1) === null;
+    zoomOut.disabled = camera.step(-1) === null;
+  };
+  root.append(zoomIn, zoomOut);
+  return { root, sync };
+}
+
+// src/client/flows/arrival.ts
+var ARRIVAL_TRIES = 3;
+var ARRIVAL_RETRY_MS = 400;
+var ARRIVAL_DROP_Y = 0.34;
+var ARRIVAL_CLOSE_WAIT_MS = 700;
+var ARRIVAL_CLOSE_GREAT_MS = 850;
+var ARRIVAL_CLOSE_CELL = 8;
+var ARRIVAL_MIN_CELL = 6;
+var ARRIVAL_BLOCK_SHARE = 0.4;
+var ARRIVAL_CLOSE_MS = 900;
+var ARRIVAL_SHEET_MS = 1100;
+var ARRIVAL_SHEET_GREAT_MS = 1500;
+var ARRIVAL_SHEET_REDUCED_MS = 340;
+function playArrival(view2, fortune, tint, sheet2, onSheet) {
+  const id = "arrival-preview";
+  view2.camera.snap({ cell: HOME_CELL });
+  const at = view2.frameAt(0.5, ARRIVAL_DROP_Y);
+  const duck = view2.addLocal({
+    id,
+    slug: id,
+    fortune,
+    tint,
+    stickers: [],
+    paint: "",
+    name: "",
+    message: "",
+    created: Date.now(),
+    bumps: 0,
+    rescues: 0,
+    fire: null,
+    say: null,
+    keeper: null,
+    mine: true,
+    // This screen closes in on it itself, on its own schedule.
+    selfDirected: true
+  }, at);
+  view2.arrive(duck);
+  const timers = [
+    /*
+     * Close in, once the effect has said its piece — and centre it in the
+     * water the sheet is ABOUT to leave, not in the whole screen. The
+     * sheet is laid out already precisely so it can be measured here.
+     */
+    window.setTimeout(
+      () => {
+        const covered = sheet2.getBoundingClientRect().height;
+        view2.focusClear(id, closeCell(view2, covered), covered, ARRIVAL_CLOSE_MS);
+      },
+      fortune === 0 ? ARRIVAL_CLOSE_GREAT_MS : ARRIVAL_CLOSE_WAIT_MS
+    ),
+    // And only then the sheet.
+    window.setTimeout(
+      onSheet,
+      prefersReducedMotion() ? ARRIVAL_SHEET_REDUCED_MS : fortune === 0 ? ARRIVAL_SHEET_GREAT_MS : ARRIVAL_SHEET_MS
+    )
+  ];
+  return () => {
+    timers.forEach(clearTimeout);
+    view2.removeLocal(id);
+  };
+}
+function closeCell(view2, coveredCss) {
+  const water = Math.max(0, view2.stageHeight() - coveredCss);
+  const BLOCK_CELLS = GRID2 + -TAG.Y;
+  const blockCss = BLOCK_CELLS * 1 / view2.pxPerCss();
+  for (const cell of [ARRIVAL_CLOSE_CELL, 6, 4, 3, 2]) {
+    if (cell < ARRIVAL_MIN_CELL) break;
+    if (blockCss * cell <= water * ARRIVAL_BLOCK_SHARE) return cell;
+  }
+  return ARRIVAL_MIN_CELL;
+}
+
 // src/client/ui/icons.ts
 var ICONS = {
   chat: [
@@ -4729,19 +5001,60 @@ function icon(name, css = 24, colour = "currentColor") {
   return c;
 }
 
-// src/client/flows/arrival.ts
-var ARRIVAL_TRIES = 3;
-var ARRIVAL_RETRY_MS = 400;
-var ARRIVAL_DROP_Y = 0.34;
-var ARRIVAL_CLOSE_WAIT_MS = 700;
-var ARRIVAL_CLOSE_GREAT_MS = 850;
-var ARRIVAL_CLOSE_CELL = 8;
-var ARRIVAL_MIN_CELL = 6;
-var ARRIVAL_BLOCK_SHARE = 0.4;
-var ARRIVAL_CLOSE_MS = 900;
-var ARRIVAL_SHEET_MS = 1100;
-var ARRIVAL_SHEET_GREAT_MS = 1500;
-var ARRIVAL_SHEET_REDUCED_MS = 340;
+// src/client/ui/say-sheet.ts
+var SAY_MAX_CHARS = 60;
+function openSaySheet(opts) {
+  const { root: sheetRoot, body: wrap2 } = floater();
+  let dialog = null;
+  const close = () => dialog?.close();
+  wrap2.append(
+    el("h2", "p-title", t("say.02")),
+    el("p", "p-body", t("say.03"))
+  );
+  const note = el("p", "p-note", "");
+  note.hidden = true;
+  const input = field({
+    label: "",
+    placeholder: t("say.04"),
+    max: SAY_MAX_CHARS
+  });
+  input.wrap.querySelector(".p-field-label")?.remove();
+  const send = button("p-btn", t("say.05"), () => {
+    const text = input.input.value.trim();
+    if (!text) return;
+    send.disabled = true;
+    void api.say(opts.key(), text).then(
+      (res) => {
+        if (typeof res.cooldown === "number") rememberQuiet(res.cooldown);
+        close();
+        opts.onSaid();
+      },
+      (err) => {
+        send.disabled = false;
+        note.hidden = false;
+        const cooling = err instanceof ApiError && err.status === 429;
+        if (cooling && err.retryAfter > 0) {
+          rememberQuiet(err.retryAfter);
+          opts.onQuiet();
+        }
+        note.textContent = cooling ? t("say.07", {
+          minutes: String(Math.max(1, Math.ceil(err.retryAfter / 60)))
+        }) : t("say.08");
+      }
+    );
+  });
+  const actions = el("div", "p-actions");
+  actions.append(send, button("p-btn p-btn-quiet", t("say.06"), close));
+  wrap2.append(input.wrap, note, actions);
+  opts.overlay.replaceChildren(sheetRoot);
+  dialog = openDialog(wrap2, {
+    label: t("say.02"),
+    onClose: () => {
+      if (sheetRoot.isConnected) opts.overlay.replaceChildren();
+    }
+  });
+  input.input.focus();
+}
 
 // src/client/engine/orbit.ts
 var STOPS = 24;
@@ -5591,6 +5904,169 @@ function mineScreen(opts) {
   }
 }
 
+// src/client/flows/pond-bar.ts
+function pondBar(opts) {
+  const root = el("div", "p-cta");
+  const hasDuck = () => recallEditKey();
+  let ctaAsk = 0;
+  async function sync() {
+    const ask = ++ctaAsk;
+    root.replaceChildren();
+    const session = await api.session(hasDuck()).catch(() => ({ active: false }));
+    if (ask === ctaAsk) buildCta(session);
+    return session;
+  }
+  function buildCta(session) {
+    root.classList.remove("p-cta-glyphs");
+    const mine = hasDuck();
+    if (session.active && !session.spent) {
+      const resuming = loadDraft() !== null;
+      const go = el(
+        "button",
+        "p-btn p-btn-quiet",
+        resuming ? t("code.02") : t("arrival.04")
+      );
+      go.type = "button";
+      go.addEventListener("click", () => opts.release(session));
+      root.append(go);
+      if (session.keeperOffer && !offerDismissed()) root.append(keeperGlyph());
+      return;
+    }
+    if (!mine) {
+      const hint = el("button", "p-btn p-btn-quiet", t("code.06"));
+      hint.type = "button";
+      hint.disabled = true;
+      root.append(hint);
+      return;
+    }
+    root.classList.add("p-cta-glyphs");
+    root.append(sayButton(), settingsButton());
+    if (session.keeperOffer && !offerDismissed()) root.append(keeperGlyph());
+  }
+  const OFFER_KEY = "pond.keeper.offer.dismissed";
+  const offerKeyFor = () => `${OFFER_KEY}.${hasDuck() ?? "none"}`;
+  const offerDismissed = () => {
+    try {
+      return localStorage.getItem(offerKeyFor()) === "1";
+    } catch {
+      return false;
+    }
+  };
+  function keeperGlyph() {
+    const b = button("p-glyph", "", () => {
+      opts.pause();
+      const key = hasDuck() ?? void 0;
+      void myDuckName(key).then((suggestName) => {
+        cardSetup({
+          root: opts.overlay,
+          compact: true,
+          offer: true,
+          editKey: key,
+          suggestName,
+          /*
+           * Mapped from the status, not from a boolean. 409 is the only
+           * one that means somebody else has it; 401 means this tap's
+           * session has expired, which is a different sentence and a
+           * different thing to do about it.
+           */
+          onClaim: () => api.claimFirst(key).then(
+            (r) => r.ok ? "ok" : "kept",
+            (err) => {
+              if (!(err instanceof ApiError)) return "error";
+              if (err.status === 409) return "kept";
+              if (err.status === 401) return "expired";
+              return "error";
+            }
+          ),
+          onDecline: () => {
+            try {
+              localStorage.setItem(offerKeyFor(), "1");
+            } catch {
+            }
+          },
+          onDone: () => {
+            opts.overlay.replaceChildren();
+            opts.resume();
+            void sync();
+          }
+        });
+      });
+    }, t("keeper.19"));
+    b.append(icon("card", 22));
+    return b;
+  }
+  async function myDuckName(key) {
+    if (!key) return void 0;
+    try {
+      const { duck } = await api.mine(key);
+      const name = typeof duck?.name === "string" ? duck.name.trim() : "";
+      return name || void 0;
+    } catch {
+      return void 0;
+    }
+  }
+  function sayButton() {
+    const b = button("p-glyph", "", () => openSaySheet({
+      overlay: opts.overlay,
+      key: () => hasDuck(),
+      onSaid: () => {
+        opts.refresh();
+        void sync();
+      },
+      onQuiet: () => void sync()
+    }), t("say.01"));
+    const quiet = el("span", "p-sr-text");
+    quiet.id = `say-quiet-${Math.random().toString(36).slice(2, 8)}`;
+    const tick = () => {
+      const left = quietFor();
+      b.disabled = left > 0;
+      b.classList.toggle("p-glyph-quiet", left > 0);
+      if (left > 0) {
+        const mm = Math.floor(left / 60);
+        const ss = String(left % 60).padStart(2, "0");
+        const count = el("span", "p-glyph-count", `${mm}:${ss}`);
+        count.setAttribute("aria-hidden", "true");
+        b.replaceChildren(count, quiet);
+        quiet.textContent = t("live.say.wait", { time: `${mm}:${ss}` });
+        b.setAttribute("aria-label", t("say.01"));
+        b.setAttribute("aria-describedby", quiet.id);
+      } else {
+        b.replaceChildren(icon("chat", 22));
+        b.setAttribute("aria-label", t("say.01"));
+        b.removeAttribute("aria-describedby");
+      }
+    };
+    tick();
+    const timer = window.setInterval(() => {
+      if (!b.isConnected) {
+        window.clearInterval(timer);
+        return;
+      }
+      tick();
+    }, 1e3);
+    return b;
+  }
+  function settingsButton() {
+    const b = button("p-glyph", "", () => {
+      opts.pause();
+      mineScreen({
+        root: opts.overlay,
+        // Read again rather than closed over: this button can outlive the
+        // bar that made it by a whole screen.
+        editKey: hasDuck(),
+        onPond: () => {
+          opts.overlay.replaceChildren();
+          opts.resume();
+          void sync();
+        }
+      });
+    }, t("say.09"));
+    b.append(icon("gear", 22));
+    return b;
+  }
+  return { root, sync };
+}
+
 // src/client/flows/release-failure.ts
 function duckIn(data) {
   const duck = data?.duck;
@@ -5922,33 +6398,46 @@ async function pondScreen(root, bootstrap) {
   const stage = el("div", "p-stage");
   const canvas = el("canvas", "p-canvas");
   stage.append(canvas);
-  const srList = el("ul", "p-sr");
-  srList.setAttribute("aria-label", t("pond.13"));
-  srList.setAttribute("role", "list");
+  const flock = whistle({
+    root,
+    onCall: (keeper) => {
+      view2.gather(keeper === null ? null : (d) => d.keeper === keeper);
+      if (keeper === null) view2.home();
+    }
+  });
+  const srList = duckList({
+    onOpen: (id) => {
+      const placed = view2.find(id);
+      if (!placed) return;
+      view2.lookAt(id, true);
+      openDuckCard(root, view2, placed);
+    },
+    fallback: flock.count
+  });
   canvas.setAttribute("aria-hidden", "true");
-  stage.append(srList);
+  stage.append(srList.root);
   const hud = el("div", "p-hud");
-  const count = el("button", "p-count");
-  count.type = "button";
-  count.setAttribute("aria-label", t("pond.13"));
   const mark = el("a", "p-mark", t("pond.41"));
   mark.href = "https://www.davidyang.work";
   mark.target = "_blank";
   mark.rel = "noopener noreferrer";
   mark.setAttribute("aria-label", t("pond.02"));
-  hud.append(count, mark);
-  const cta = el("div", "p-cta");
+  hud.append(flock.count, mark);
   const wordmark = el("p", "p-wordmark", "ducky.davidyang.work");
   const overlay = el("div", "p-overlay");
+  const bar = pondBar({
+    overlay,
+    release: (session2) => beginRelease(session2),
+    pause: () => pausePolling(),
+    resume: () => resumePolling(),
+    refresh: () => void refresh()
+  });
   const gateSrList = () => {
-    srList.hidden = overlay.children.length > 0;
+    srList.root.hidden = overlay.children.length > 0;
   };
   new MutationObserver(gateSrList).observe(overlay, { childList: true });
   gateSrList();
-  const SAY_MAX_CHARS = 60;
-  const SAY_GAP = 6;
-  const says = el("div", "p-says");
-  says.setAttribute("aria-live", "polite");
+  const bubbles = sayBubbles((id) => view2.screenOf(id));
   const view2 = new PondView({
     canvas,
     onTapDuck: (d) => openDuckCard(root, view2, d),
@@ -5960,208 +6449,19 @@ async function pondScreen(root, bootstrap) {
     onDouseDuck: (d) => void api.extinguish(d.id).catch(() => {
     }),
     onTapWater: (wx, wy) => view2.splash(wx, wy, SPLASH_TAP),
-    onDraw: () => positionSays()
+    onDraw: () => bubbles.position()
   });
-  const bubbles = /* @__PURE__ */ new Map();
-  const placements = [];
-  function safeBand(box) {
-    const clear = (sel, edge) => {
-      const e = document.querySelector(sel);
-      if (!e) return edge === "top" ? 0 : box.height;
-      const r = e.getBoundingClientRect();
-      if (!r.height) return edge === "top" ? 0 : box.height;
-      return edge === "top" ? r.bottom - box.top : r.top - box.top;
-    };
-    return { top: Math.max(0, clear(".p-hud", "top")), bottom: clear(".p-cta", "bottom") };
-  }
-  function positionSays() {
-    if (!bubbles.size) return;
-    const box = says.getBoundingClientRect();
-    const band = safeBand(box);
-    placements.length = 0;
-    for (const [id, node] of bubbles) {
-      const at = view2.screenOf(id);
-      const x = at ? at.x - box.left : 0;
-      const duckY = at ? at.y - box.top : 0;
-      const y = duckY - (at?.r ?? 0) - SAY_GAP;
-      const off = !at || // Off the sides, or off the top and bottom of the window entirely.
-      x < 0 || x > box.width || duckY < 0 || duckY > box.height || // Or the bubble would land on the chrome.
-      y - node.offsetHeight < band.top || duckY > band.bottom;
-      placements.push({ node, x, y, off });
-    }
-    for (const p of placements) {
-      p.node.hidden = p.off;
-      if (p.off) continue;
-      p.node.style.transform = `translate(-50%, -100%) translate(${p.x}px, ${p.y}px)`;
-    }
-  }
-  function syncSays(list) {
-    const live = /* @__PURE__ */ new Set();
-    for (const d of list) {
-      if (!d.say?.text) continue;
-      live.add(d.id);
-      let node = bubbles.get(d.id);
-      if (!node) {
-        node = el("p", "p-say");
-        bubbles.set(d.id, node);
-        says.append(node);
-      }
-      if (node.textContent !== d.say.text) node.textContent = d.say.text;
-    }
-    for (const [id, node] of bubbles) {
-      if (live.has(id)) continue;
-      node.remove();
-      bubbles.delete(id);
-    }
-    positionSays();
-  }
-  const zoom = el("div", "p-zoom");
-  const zoomBtn = (label, aria, dir) => {
-    const b = el("button", "p-icon-btn", label);
-    b.type = "button";
-    b.setAttribute("aria-label", aria);
-    b.addEventListener("click", () => {
-      const next = view2.camera.step(dir);
-      if (next !== null) {
-        view2.camera.glide({ cell: next }, CAM_ZOOM, performance.now(), easeOutCubic);
-      }
-      syncZoom();
-    });
-    return b;
-  };
-  const zoomIn = zoomBtn(t("pond.07"), t("pond.06"), 1);
-  const zoomOut = zoomBtn(t("pond.09"), t("pond.08"), -1);
-  const syncZoom = () => {
-    zoomIn.disabled = view2.camera.step(1) === null;
-    zoomOut.disabled = view2.camera.step(-1) === null;
-  };
-  zoom.append(zoomIn, zoomOut);
-  root.append(stage, says, hud, zoom, cta, wordmark, overlay);
+  const zoom = zoomControls(view2.camera);
+  root.append(stage, bubbles.root, hud, zoom.root, bar.root, wordmark, overlay);
   window.__pond = view2;
   const fit = () => view2.resize();
   fit();
   const unwatchSize = watchSize(canvas, fit);
   view2.start();
-  syncZoom();
-  const zoomPoll = window.setInterval(syncZoom, 500);
+  zoom.sync();
+  const zoomPoll = window.setInterval(zoom.sync, 500);
+  root.append(flock.pill, flock.sheet);
   let ducks = [];
-  let calling = null;
-  const sheet2 = el("div", "p-sheet");
-  sheet2.hidden = true;
-  const syncCount = () => {
-    if (calling === null) {
-      count.textContent = ducks.length === 0 ? t("live.count.none") : ducks.length === 1 ? t("live.count.one") : t("live.count", { n: String(ducks.length) });
-      return;
-    }
-    const n = ducks.filter((d) => d.keeper === calling).length;
-    count.textContent = t("live.count.of", { n: String(n), total: String(ducks.length) });
-  };
-  const whistle = el("div", "p-whistle");
-  whistle.hidden = true;
-  const whistleWho = el("span", "p-whistle-who", "");
-  whistle.append(
-    whistleWho,
-    button("p-whistle-x", "✕", () => call(null), t("pond.03"))
-  );
-  const call = (keeper) => {
-    calling = keeper;
-    view2.gather(keeper === null ? null : (d) => d.keeper === keeper);
-    whistle.hidden = keeper === null;
-    whistleWho.textContent = keeper === null ? "" : t("live.whistling", { keeper });
-    if (keeper === null) view2.home();
-    syncCount();
-    sheet2.hidden = true;
-    scrim.remove();
-  };
-  const openGather = () => {
-    sheet2.replaceChildren();
-    sheet2.append(el("p", "p-field-label", t("pond.04")));
-    const byKeeper = /* @__PURE__ */ new Map();
-    for (const d of ducks) {
-      if (d.keeper) byKeeper.set(d.keeper, (byKeeper.get(d.keeper) ?? 0) + 1);
-    }
-    const rows = [
-      { key: null, label: t("live.everyone"), count: ducks.length },
-      ...[...byKeeper.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ key: k, label: t("live.whistling", { keeper: k }), count: n }))
-    ];
-    const list = el("div", "p-glist");
-    for (const row of rows) {
-      const b = button("p-grow", "", () => call(row.key));
-      b.append(row.label, el("i", "p-grow-n", String(row.count)));
-      b.setAttribute("aria-pressed", String(calling === row.key));
-      b.classList.toggle("on", calling === row.key);
-      list.append(b);
-    }
-    sheet2.append(list);
-    if (byKeeper.size === 0) sheet2.append(el("p", "p-note", t("live.nokeepers")));
-    sheet2.hidden = false;
-    root.append(scrim);
-  };
-  const scrim = el("div", "p-scrim");
-  scrim.addEventListener("click", () => {
-    sheet2.hidden = true;
-    scrim.remove();
-  });
-  count.addEventListener("click", openGather);
-  root.append(whistle, sheet2);
-  function playArrival(fortune, tint, sheet3, onSheet) {
-    const id = "arrival-preview";
-    view2.camera.snap({ cell: HOME_CELL });
-    const at = view2.frameAt(0.5, ARRIVAL_DROP_Y);
-    const duck = view2.addLocal({
-      id,
-      slug: id,
-      fortune,
-      tint,
-      stickers: [],
-      paint: "",
-      name: "",
-      message: "",
-      created: Date.now(),
-      bumps: 0,
-      rescues: 0,
-      fire: null,
-      say: null,
-      keeper: null,
-      mine: true,
-      // This screen closes in on it itself, on its own schedule.
-      selfDirected: true
-    }, at);
-    view2.arrive(duck);
-    const timers = [
-      /*
-       * Close in, once the effect has said its piece — and centre it in the
-       * water the sheet is ABOUT to leave, not in the whole screen. The
-       * sheet is laid out already precisely so it can be measured here.
-       */
-      window.setTimeout(
-        () => {
-          const covered = sheet3.getBoundingClientRect().height;
-          view2.focusClear(id, closeCell(covered), covered, ARRIVAL_CLOSE_MS);
-        },
-        fortune === 0 ? ARRIVAL_CLOSE_GREAT_MS : ARRIVAL_CLOSE_WAIT_MS
-      ),
-      // And only then the sheet.
-      window.setTimeout(
-        onSheet,
-        prefersReducedMotion() ? ARRIVAL_SHEET_REDUCED_MS : fortune === 0 ? ARRIVAL_SHEET_GREAT_MS : ARRIVAL_SHEET_MS
-      )
-    ];
-    return () => {
-      timers.forEach(clearTimeout);
-      view2.removeLocal(id);
-    };
-  }
-  function closeCell(coveredCss2) {
-    const water = Math.max(0, view2.stageHeight() - coveredCss2);
-    const BLOCK_CELLS = GRID2 + -TAG.Y;
-    const blockCss = BLOCK_CELLS * 1 / view2.pxPerCss();
-    for (const cell of [ARRIVAL_CLOSE_CELL, 6, 4, 3, 2]) {
-      if (cell < ARRIVAL_MIN_CELL) break;
-      if (blockCss * cell <= water * ARRIVAL_BLOCK_SHARE) return cell;
-    }
-    return ARRIVAL_MIN_CELL;
-  }
   let gone = false;
   function coveredCss() {
     const cover = overlay.querySelector(".p-screen, .p-view");
@@ -6183,7 +6483,7 @@ async function pondScreen(root, bootstrap) {
         duck.mine = true;
         duck.selfDirected = true;
         view2.camera.snap({ x: duck.wx, y: duck.wy });
-        view2.focusClear(duck.id, closeCell(covered), covered, 0);
+        view2.focusClear(duck.id, closeCell(view2, covered), covered, 0);
         view2.arrive(duck);
         return;
       }
@@ -6192,41 +6492,6 @@ async function pondScreen(root, bootstrap) {
     }
     console.warn("[pond] released duck has not appeared yet:", id);
   }
-  let srSignature = "";
-  const syncSr = () => {
-    const signature = ducks.map((d) => `${d.id}:${d.name}:${d.fire ? 1 : 0}`).join("|");
-    if (signature === srSignature) return;
-    srSignature = signature;
-    const focused = document.activeElement;
-    const wasIn = focused instanceof HTMLElement && srList.contains(focused);
-    const keep = wasIn ? focused.dataset.duck : null;
-    const keepAt = wasIn ? [...srList.querySelectorAll(".p-sr-btn")].indexOf(focused) : -1;
-    srList.replaceChildren();
-    for (const duck of ducks) {
-      const who = duck.name || t("live.sr.anon");
-      const label = Boolean(duck.fire) ? t("live.sr.burning", { name: who }) : t("live.sr.duck", { name: who, fortune: fortuneTitle(duck.fortune) });
-      const item = el("li", "");
-      const open = button("p-sr-btn", label, () => {
-        const placed = view2.find(duck.id);
-        if (!placed) return;
-        view2.lookAt(duck.id, true);
-        openDuckCard(root, view2, placed);
-      });
-      open.dataset.duck = duck.id;
-      item.append(open);
-      srList.append(item);
-    }
-    if (keep) {
-      const again = srList.querySelector(`[data-duck="${CSS.escape(keep)}"]`);
-      if (again) {
-        again.focus();
-      } else {
-        const left = [...srList.querySelectorAll(".p-sr-btn")];
-        const at = left[Math.min(Math.max(keepAt, 0), left.length - 1)];
-        (at ?? count).focus();
-      }
-    }
-  };
   let mineId = null;
   const holding = bootstrap.link ? bootstrap.link.then((held) => held.id || !held.key ? held : resolveSavedKey()) : resolveSavedKey();
   const refresh = async () => {
@@ -6235,11 +6500,11 @@ async function pondScreen(root, bootstrap) {
       ducks = res.ducks;
       markMine(ducks, mineId);
       view2.setDucks(ducks);
-      syncSays(ducks);
-      syncCount();
-      syncSr();
+      bubbles.sync(ducks);
+      flock.sync(ducks);
+      srList.sync(ducks);
     } catch (err) {
-      count.textContent = err instanceof ApiError && err.status === 0 ? t("live.offline") : t("live.error");
+      flock.count.textContent = err instanceof ApiError && err.status === 0 ? t("live.offline") : t("live.error");
     }
   };
   await refresh();
@@ -6254,38 +6519,29 @@ async function pondScreen(root, bootstrap) {
         mineId = held.id;
         markMine(ducks, mineId);
         view2.setDucks(ducks);
-        syncSr();
+        srList.sync(ducks);
         if (onTime && bootstrap.link) {
           const found = view2.find(held.id);
           if (found) view2.camera.snap({ x: found.wx, y: found.wy });
         }
       }
-      if (!onTime && recallEditKey() !== keyBefore) void syncCta();
+      if (!onTime && recallEditKey() !== keyBefore) void bar.sync();
     };
     const soon = await within(holding, 1500);
     if (soon) apply(soon, true);
     else void holding.then((late) => apply(late, false), () => {
     });
   }
-  const hasDuck = () => recallEditKey();
-  let ctaAsk = 0;
-  async function syncCta() {
-    const ask = ++ctaAsk;
-    cta.replaceChildren();
-    const session2 = await api.session(hasDuck()).catch(() => ({ active: false }));
-    if (ask === ctaAsk) buildCta(session2);
-    return session2;
-  }
   let releasing = false;
   function beginRelease(session2) {
     if (releasing) return;
     releasing = true;
     pausePolling();
-    call(null);
+    flock.call(null);
     releaseFlow({
       root: overlay,
       fortune: session2.fortune ?? 1,
-      playArrival,
+      playArrival: (fortune, tint, sheet2, onSheet) => playArrival(view2, fortune, tint, sheet2, onSheet),
       // The keeper of the card that was TAPPED — from the session, which
       // knows the card. It used to be inferred from the ducks on screen,
       // which quietly stopped working the moment the pond held ducks from
@@ -6296,7 +6552,7 @@ async function pondScreen(root, bootstrap) {
         releasing = false;
         overlay.replaceChildren();
         resumePolling();
-        void syncCta();
+        void bar.sync();
       },
       /*
        * The duck is in. It goes into the water NOW, behind the card that
@@ -6316,204 +6572,11 @@ async function pondScreen(root, bootstrap) {
         overlay.replaceChildren();
         if (mineId) view2.pullBackTo(mineId);
         resumePolling();
-        void syncCta();
+        void bar.sync();
       }
     });
   }
-  function buildCta(session2) {
-    cta.classList.remove("p-cta-glyphs");
-    const mine = hasDuck();
-    if (session2.active && !session2.spent) {
-      const resuming = loadDraft() !== null;
-      const go = el(
-        "button",
-        "p-btn p-btn-quiet",
-        resuming ? t("code.02") : t("arrival.04")
-      );
-      go.type = "button";
-      go.addEventListener("click", () => beginRelease(session2));
-      cta.append(go);
-      if (session2.keeperOffer && !offerDismissed()) cta.append(keeperGlyph());
-      return;
-    }
-    if (!mine) {
-      const hint = el("button", "p-btn p-btn-quiet", t("code.06"));
-      hint.type = "button";
-      hint.disabled = true;
-      cta.append(hint);
-      return;
-    }
-    cta.classList.add("p-cta-glyphs");
-    cta.append(sayButton(), settingsButton());
-    if (session2.keeperOffer && !offerDismissed()) cta.append(keeperGlyph());
-  }
-  const OFFER_KEY = "pond.keeper.offer.dismissed";
-  const offerKeyFor = () => `${OFFER_KEY}.${hasDuck() ?? "none"}`;
-  const offerDismissed = () => {
-    try {
-      return localStorage.getItem(offerKeyFor()) === "1";
-    } catch {
-      return false;
-    }
-  };
-  function keeperGlyph() {
-    const b = button("p-glyph", "", () => {
-      pausePolling();
-      const key = hasDuck() ?? void 0;
-      void myDuckName(key).then((suggestName) => {
-        cardSetup({
-          root: overlay,
-          compact: true,
-          offer: true,
-          editKey: key,
-          suggestName,
-          /*
-           * Mapped from the status, not from a boolean. 409 is the only
-           * one that means somebody else has it; 401 means this tap's
-           * session has expired, which is a different sentence and a
-           * different thing to do about it.
-           */
-          onClaim: () => api.claimFirst(key).then(
-            (r) => r.ok ? "ok" : "kept",
-            (err) => {
-              if (!(err instanceof ApiError)) return "error";
-              if (err.status === 409) return "kept";
-              if (err.status === 401) return "expired";
-              return "error";
-            }
-          ),
-          onDecline: () => {
-            try {
-              localStorage.setItem(offerKeyFor(), "1");
-            } catch {
-            }
-          },
-          onDone: () => {
-            overlay.replaceChildren();
-            resumePolling();
-            void syncCta();
-          }
-        });
-      });
-    }, t("keeper.19"));
-    b.append(icon("card", 22));
-    return b;
-  }
-  async function myDuckName(key) {
-    if (!key) return void 0;
-    try {
-      const { duck } = await api.mine(key);
-      const name = typeof duck?.name === "string" ? duck.name.trim() : "";
-      return name || void 0;
-    } catch {
-      return void 0;
-    }
-  }
-  function sayButton() {
-    const b = button("p-glyph", "", () => openSay(), t("say.01"));
-    const quiet = el("span", "p-sr-text");
-    quiet.id = `say-quiet-${Math.random().toString(36).slice(2, 8)}`;
-    const tick = () => {
-      const left = quietFor();
-      b.disabled = left > 0;
-      b.classList.toggle("p-glyph-quiet", left > 0);
-      if (left > 0) {
-        const mm = Math.floor(left / 60);
-        const ss = String(left % 60).padStart(2, "0");
-        const count2 = el("span", "p-glyph-count", `${mm}:${ss}`);
-        count2.setAttribute("aria-hidden", "true");
-        b.replaceChildren(count2, quiet);
-        quiet.textContent = t("live.say.wait", { time: `${mm}:${ss}` });
-        b.setAttribute("aria-label", t("say.01"));
-        b.setAttribute("aria-describedby", quiet.id);
-      } else {
-        b.replaceChildren(icon("chat", 22));
-        b.setAttribute("aria-label", t("say.01"));
-        b.removeAttribute("aria-describedby");
-      }
-    };
-    tick();
-    const timer = window.setInterval(() => {
-      if (!b.isConnected) {
-        window.clearInterval(timer);
-        return;
-      }
-      tick();
-    }, 1e3);
-    return b;
-  }
-  function settingsButton() {
-    const b = button("p-glyph", "", () => {
-      pausePolling();
-      mineScreen({
-        root: overlay,
-        // Read again rather than closed over: this button can outlive the
-        // bar that made it by a whole screen.
-        editKey: hasDuck(),
-        onPond: () => {
-          overlay.replaceChildren();
-          resumePolling();
-          void syncCta();
-        }
-      });
-    }, t("say.09"));
-    b.append(icon("gear", 22));
-    return b;
-  }
-  function openSay() {
-    const { root: sheetRoot, body: wrap2 } = floater();
-    let dialog = null;
-    const close = () => dialog?.close();
-    wrap2.append(
-      el("h2", "p-title", t("say.02")),
-      el("p", "p-body", t("say.03"))
-    );
-    const note = el("p", "p-note", "");
-    note.hidden = true;
-    const input = field({
-      label: "",
-      placeholder: t("say.04"),
-      max: SAY_MAX_CHARS
-    });
-    input.wrap.querySelector(".p-field-label")?.remove();
-    const send = button("p-btn", t("say.05"), () => {
-      const text = input.input.value.trim();
-      if (!text) return;
-      send.disabled = true;
-      void api.say(hasDuck(), text).then(
-        (res) => {
-          if (typeof res.cooldown === "number") rememberQuiet(res.cooldown);
-          close();
-          void refresh();
-          void syncCta();
-        },
-        (err) => {
-          send.disabled = false;
-          note.hidden = false;
-          const cooling = err instanceof ApiError && err.status === 429;
-          if (cooling && err.retryAfter > 0) {
-            rememberQuiet(err.retryAfter);
-            void syncCta();
-          }
-          note.textContent = cooling ? t("say.07", {
-            minutes: String(Math.max(1, Math.ceil(err.retryAfter / 60)))
-          }) : t("say.08");
-        }
-      );
-    });
-    const actions = el("div", "p-actions");
-    actions.append(send, button("p-btn p-btn-quiet", t("say.06"), close));
-    wrap2.append(input.wrap, note, actions);
-    overlay.replaceChildren(sheetRoot);
-    dialog = openDialog(wrap2, {
-      label: t("say.02"),
-      onClose: () => {
-        if (sheetRoot.isConnected) overlay.replaceChildren();
-      }
-    });
-    input.input.focus();
-  }
-  const session = await syncCta();
+  const session = await bar.sync();
   if (bootstrap.duck) view2.lookAt(bootstrap.duck.id, true);
   const tapped = new URL(location.href);
   if (tapped.searchParams.has("d") && bootstrap.arrive !== false && session?.active && !session.spent && loadDraft() === null) {
