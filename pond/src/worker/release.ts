@@ -188,3 +188,25 @@ export async function createDuck(
 
   return { id, slug, editKey };
 }
+
+/**
+ * The duck a session already released, with its key.
+ *
+ * ══ FOR THE ANSWER THAT NEVER ARRIVED ══
+ * A release is one request, and the only copy of the edit key is in its
+ * response. On a phone that response can be lost after the write has
+ * landed: the duck is in the pond, the session is spent, and the browser
+ * that made it is retrying a request that can now only be refused. Without
+ * this the duck is stranded, with nobody able to change it or take it out.
+ *
+ * So a refused retry names the duck. Only ever to the session that spent
+ * itself on it: the caller passes `spent_duck` from a session it has just
+ * loaded from the HttpOnly cookie, which is the same proof the first
+ * response was given against, inside the same thirty minutes.
+ */
+export async function releasedDuck(env: Env, duckId: string): Promise<CreatedDuck | null> {
+  const row = await env.DB.prepare(`SELECT id, slug, edit_key FROM ducks WHERE id = ?1`)
+    .bind(duckId)
+    .first<{ id: string; slug: string; edit_key: string }>();
+  return row ? { id: row.id, slug: row.slug, editKey: row.edit_key } : null;
+}

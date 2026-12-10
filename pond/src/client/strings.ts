@@ -81,6 +81,20 @@ export const LIVE_STRINGS = {
   "live.saved": "saved",
   "live.nolink": "That link does not open a duck",
   "live.nolink.body": "It may have been taken out, or the link may be incomplete.",
+  // A private link that works, on a day the pond cannot be reached. Not
+  // the same sentence as a dead link: nothing is wrong with the duck.
+  "live.mine.offline": "Could not reach your duck",
+  "live.mine.offline.body": "It is still in the pond. Check your connection and try again.",
+  "live.retry": "Try again", // Button
+  // A public duck link (/d/<name>) that opens nothing.
+  "live.noduck": "That duck is not in the pond",
+  "live.noduck.body": "It may have been taken out, or the link may be mistyped.",
+  // A release the server refused for good. Pressing the button again
+  // cannot fix either of these, so neither offers it.
+  "live.expired": "That tap has expired",
+  "live.expired.body": "Your duck is still saved on this phone. Slide the coin in and tap your card again to finish it.",
+  "live.spent": "This tap already made a duck",
+  "live.spent.body": "One tap, one duck. Slide a coin in to make another.",
   // Deletion says what goes, in full, before the second tap. There is no
   // account to restore from and the private link dies with the duck.
   "live.remove.sure": "Take your duck out for good?",
@@ -446,6 +460,15 @@ export const ZH_HANT: Record<StringKey, string> = {
   "live.saved": "已儲存",
   "live.nolink": "這個連結打不開任何鴨子",
   "live.nolink.body": "可能已經被帶走了，或是連結不完整。",
+  "live.mine.offline": "現在連不到你的鴨子",
+  "live.mine.offline.body": "它還在池塘裡。確認一下網路，再試一次。",
+  "live.retry": "再試一次",
+  "live.noduck": "那隻鴨子不在池塘裡",
+  "live.noduck.body": "可能已經被帶走了，或是連結打錯了。",
+  "live.expired": "這次感應已經過期了",
+  "live.expired.body": "你的鴨子還存在這支手機裡。再投一次幣、感應卡片，就能把它完成。",
+  "live.spent": "這次感應已經放出一隻鴨子了",
+  "live.spent.body": "一次感應，一隻鴨子。再投一次幣就能再做一隻。",
   "live.remove.sure": "確定要把鴨子永遠帶走嗎？",
   "live.remove.yes": "好，帶走",
   "live.removed": "你的鴨子離開了",

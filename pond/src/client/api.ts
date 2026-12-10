@@ -16,6 +16,12 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly retryAfter = 0,
+    /**
+     * The refusal's own body, for the few refusals that carry an answer:
+     * a release refused as "already released" names the duck that session
+     * made. Null when there was no JSON to read.
+     */
+    readonly data: unknown = null,
   ) {
     super(message);
     this.name = "ApiError";
@@ -48,7 +54,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   if (!res.ok) {
     const data = (body ?? {}) as { error?: string; retryAfter?: number };
-    throw new ApiError(data.error ?? `http ${res.status}`, res.status, data.retryAfter ?? 0);
+    throw new ApiError(data.error ?? `http ${res.status}`, res.status, data.retryAfter ?? 0, body);
   }
   return body as T;
 }
@@ -405,5 +411,30 @@ export function recallEditKey(): string | null {
     return localStorage.getItem(KEY_STORE);
   } catch {
     return null;
+  }
+}
+
+/**
+ * Stop holding a duck.
+ *
+ * ══ THE KEY WAS WRITTEN IN THREE PLACES AND REMOVED IN NONE ══
+ * Taking a duck out deleted it on the server and left its key here, so the
+ * pond went on offering a say button and settings for a duck that no longer
+ * existed, and every one of them answered "that link does not open a duck".
+ *
+ * The say cooldown goes with it. It is a deadline for one particular duck,
+ * and left behind it would silence the next duck made in this browser for a
+ * reason that duck never earned.
+ *
+ * Given a key, forgets only that key: a stale screen for one duck must not
+ * be able to throw away the key to another.
+ */
+export function forgetEditKey(key?: string): void {
+  try {
+    if (key !== undefined && localStorage.getItem(KEY_STORE) !== key) return;
+    localStorage.removeItem(KEY_STORE);
+    localStorage.removeItem(QUIET_UNTIL);
+  } catch {
+    /* nothing was readable, so nothing is being held */
   }
 }

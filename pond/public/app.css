@@ -1318,6 +1318,14 @@ h2:focus-visible {
   outline: none;
 }
 
+/* The same for a card or sheet that takes focus when it opens (overlay.ts).
+   Focus sits on the panel so the first Tab lands on its first control; the
+   panel is a container, and a ring round all of it says nothing. */
+[role="dialog"]:focus,
+[role="dialog"]:focus-visible {
+  outline: none;
+}
+
 /*
  * Off-screen, but not gone.
  *

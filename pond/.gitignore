@@ -1,2 +1,8 @@
 .vercel
 .env*
+
+# Local dev database, screenshot runs and database backups. Backups hold
+# the private contacts table and must never be committed.
+.local/
+.screens/
+backups/

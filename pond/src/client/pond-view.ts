@@ -630,7 +630,13 @@ export class PondView {
          * Motion is ours, and being mid-fall is motion.
          */
         falling: old.falling, roomUntil: old.roomUntil,
-        selfDirected: old.selfDirected, mine: old.mine,
+        selfDirected: old.selfDirected,
+        // The fresh list decides, and the caller stamps every list
+        // (`markMine`). Carrying the old value forward meant "once yours,
+        // always yours": release a second duck and two wore the YOU tag.
+        // Before that it took ONLY the old value, so a duck the pond
+        // learned was yours after the first list never got the tag at all.
+        mine: fresh.mine === true,
       };
       // And the arrival is holding the OLD object; point it at this one.
       for (const a of this.arrivals) if (a.duck.id === fresh.id) a.duck = merged;

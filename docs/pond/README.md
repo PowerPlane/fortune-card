@@ -64,8 +64,11 @@ npm install
 npm run verify      # types, then the bundle, then the whole test suite
 ```
 
-There is no dev server. Two ways to see the interface:
+Three ways to see the interface:
 
+- **Locally** — `npm run dev`, then `http://localhost:3000/?d=1`. A plain Node
+  server on a local SQLite file; `npm run dev:seed` adds ducks to look at.
+  It never touches the real pond. HOSTING.md § 7.
 - **The pond itself** — `https://ducky.davidyang.work/?d=1` deals a fortune
   without a card. `d=1` to `d=4` picks which one.
 - **The admin bench** — serve the folder and open the harness. It fills the
@@ -75,6 +78,10 @@ There is no dev server. Two ways to see the interface:
   cd pond && python3 -m http.server 8899
   # http://localhost:8899/tools/admin-harness.html
   ```
+
+`npm run screens` photographs every screen so a change can be compared
+before and after (HOSTING.md § 7). `npm run db:backup` copies the database
+to a local file (HOSTING.md § 8).
 
 Deploy with `npm run ship` (verify, then Vercel).
 

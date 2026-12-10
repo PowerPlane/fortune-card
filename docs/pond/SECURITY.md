@@ -84,6 +84,7 @@ The failure modes are real:
 | Leaks via search engines | Prevented: `X-Robots-Tag: noindex, nofollow` on `/e/*`, set both by the function and in `vercel.json` — this is the one header whose absence cannot be noticed until a bearer URL is already indexed. `/pondkeeper` gets the same, set by the function and in `vercel.json`. So does `/flash`, which carries nothing secret but has no business in a search index. `/d/<slug>` is public on purpose and stays indexable. |
 | Leaks via server logs | The key is in the path, so **do not log full URLs**. |
 | Shared device / history | Not defended. It is a link in a browser. |
+| Release answer lost on the way back | A second `POST /api/duck` from the same session is still refused with 409, and the refusal now carries the duck that session already made, key included, so the browser can land on "Keep this link" instead of stranding a duck nobody can edit. The key goes only to the holder of the session cookie that made the duck (HttpOnly, 30 minutes), which is the browser it was sent to the first time. A different session, or a session whose duck has since been taken out, is told nothing. |
 
 The key is 32 characters from a 55-character alphabet (~185 bits) and is
 generated independently of the public duck id, so knowing a duck tells you
