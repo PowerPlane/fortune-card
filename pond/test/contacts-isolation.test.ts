@@ -16,11 +16,27 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const workerDir = join(__dirname, "..", "src", "worker");
 const readRaw = (f: string) => readFileSync(join(workerDir, f), "utf8");
+
+/**
+ * The router, wherever it lives.
+ *
+ * It used to be one file. It is now `index.ts` (headers, the visitor
+ * cookie, the walk over the route groups) plus one file per group under
+ * `routes/`. The folder is read rather than listed, so a route group added
+ * later is held to the same rules without anybody remembering this test.
+ */
+const ROUTER: readonly string[] = [
+  "index.ts",
+  ...readdirSync(join(workerDir, "routes"))
+    .filter((f) => f.endsWith(".ts"))
+    .sort()
+    .map((f) => `routes/${f}`),
+];
 
 /**
  * A module's source, with SQL comments closed up.
@@ -70,7 +86,7 @@ describe("contacts are structurally isolated", () => {
 
   it("only one module may write to contacts, and it is neither the read nor the router", () => {
     const writers = [
-      "index.ts",
+      ...ROUTER,
       "ducks.ts",
       "release.ts",
       "contact.ts",
@@ -86,7 +102,7 @@ describe("contacts are structurally isolated", () => {
     // in a module that does not exist yet — so today the correct number of
     // SELECTs against this table anywhere in the worker is zero.
     for (const f of [
-      "index.ts", "ducks.ts", "release.ts", "contact.ts",
+      ...ROUTER, "ducks.ts", "release.ts", "contact.ts",
       "social.ts", "session.ts", "pages.ts",
     ]) {
       /*
@@ -148,11 +164,19 @@ describe("contacts are structurally isolated", () => {
      * leave their number", which is a smaller leak than the value itself
      * and still one nobody agreed to.
      */
-    const src = read("index.ts");
-    const block = src.slice(src.indexOf('/contact"'));
-    const upToNextRoute = block.slice(0, block.indexOf("── the owner's own duck"));
+    // The contact route sits with the other `/api/duck/` routes.
+    const src = read("routes/ducks.ts");
+    const start = src.indexOf('/contact"');
+    expect(start, "the contact route is in routes/ducks.ts").toBeGreaterThan(-1);
+    const block = src.slice(start);
+    const end = block.indexOf("── the owner's own duck");
+    expect(end, "the contact route ends where the owner's duck begins").toBeGreaterThan(-1);
+    const upToNextRoute = block.slice(0, end);
     expect(upToNextRoute).toMatch(/req\.method\s*!==\s*"DELETE"/);
     expect(upToNextRoute).not.toMatch(/"GET"/);
+    // And no other file routes this path, so there is no second door.
+    const others = ROUTER.filter((f) => f !== "routes/ducks.ts" && read(f).includes('/contact"'));
+    expect(others).toEqual([]);
   });
 
   it("a SQL comment cannot smuggle a read past the guard", () => {

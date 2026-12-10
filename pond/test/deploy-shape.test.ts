@@ -230,10 +230,24 @@ describe("no function file shadows an API path", () => {
    * so the rule is checked rather than remembered.
    */
   it("no api/<name>.ts collides with a route the router owns", () => {
-    const router = readFileSync(join(root, "src", "worker", "index.ts"), "utf8");
+    // The router is `index.ts` plus one file per route group in `routes/`.
+    const worker = join(root, "src", "worker");
+    const router = [
+      join(worker, "index.ts"),
+      ...readdirSync(join(worker, "routes"))
+        .filter((f) => f.endsWith(".ts"))
+        .map((f) => join(worker, "routes", f)),
+    ]
+      .map((f) => readFileSync(f, "utf8"))
+      .join("\n");
     const owned = new Set(
       [...router.matchAll(/path(?:\s*===|\.startsWith\()\s*"\/api\/([a-z-]+)/g)].map((m) => m[1]!),
     );
+    // If the routes ever move again and this finds nothing, the loop below
+    // would pass for every file. So the search has to find the known ones.
+    for (const known of ["pond", "duck", "admin", "keeper"]) {
+      expect(owned.has(known), `the router scan found /api/${known}`).toBe(true);
+    }
 
     const files = readdirSync(join(root, "api"))
       .filter((f) => f.endsWith(".ts"))
