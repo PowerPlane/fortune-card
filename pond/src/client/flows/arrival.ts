@@ -56,8 +56,6 @@ export const ARRIVAL_CLOSE_CELL = 8;
 export const ARRIVAL_MIN_CELL = 6;
 /** How much of the visible water the duck and its tag may take. */
 export const ARRIVAL_BLOCK_SHARE = 0.4;
-/** Where the duck sits once the camera arrives, down the visible frame. */
-export const ARRIVAL_DUCK_Y = 0.3;
 export const ARRIVAL_CLOSE_MS = 900;
 /** When the sheet rises. After the landing AND after the effect reads. */
 export const ARRIVAL_SHEET_MS = 1100;
