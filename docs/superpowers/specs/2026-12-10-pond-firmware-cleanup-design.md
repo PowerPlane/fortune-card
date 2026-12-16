@@ -191,8 +191,13 @@ back from every power cycle, a phone wakes the card from power-down with the
 tag unpowered, and the touch pad reading rises with a finger.
 `firmware/bringup-v03/README.md` has the table.
 
-Still not run on a card: the pond firmware itself on V0.3, and the sleep fix
-on any board.
+The pond firmware followed onto the same card the same day. The show ran, a
+phone tap opened the pond with the card's fortune, blowing was heard, and
+great and little luck both ended at 0.0 mA on the meter
+(`docs/power-drain.md`, Run 3).
+
+Still not run: the fixed firmware on a V0.2 card, where the 3.0 to 3.7 mA
+was first measured.
 
 ## Phases
 

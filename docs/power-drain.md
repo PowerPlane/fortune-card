@@ -5,7 +5,7 @@ November 2026. The question was why a CR2032 left in the card goes flat, and wha
 **Where it stands:**
 
 - **Measured:** after a great-luck or little-luck show, the card stays awake at 3.0 to 3.7 mA with every LED off. After uncertain or bad luck it reads 0.0 mA on the same meter.
-- **Likely cause (firmware):** the timed-sleep routine fails on its second call in a boot. The fix is in `production-pond` and `production-nfc` as of December 2026. The card simulator (`firmware/sim`) reproduces the hang with the fault described below and shows the fixed firmware getting past it, but the fix has not been run on a card.
+- **Likely cause (firmware):** the timed-sleep routine fails on its second call in a boot. The fix is in `production-pond` and `production-nfc` as of December 2026. The card simulator (`firmware/sim`) reproduces the hang with the fault described below and shows the fixed firmware getting past it. On 2026-12-16 the fixed `production-pond` ran on a V0.3 card and read 0.0 mA after both great and little luck (Run 3 below). It has not yet been run on a V0.2 card, which is the board the 3.0 to 3.7 mA was measured on.
 - **Still unmeasured:** the standby draw of the mic and NFC tag, which sit on the battery net on V0.2. The datasheets put it near 0.2 mA, which the meter cannot resolve.
 - **December 2026 update:** the V0.3 board (`hardware/V0.3_NFC_IE8T3`) follows the board plan in Issue 2: the mic and tag are powered from PC1 through R1 (470 Ω), and the tag's GPO goes to PC2. `production-pond` drives PC1 (`power.h`) and the same binary runs on V0.2. The sections below are kept as written in November.
 
@@ -15,7 +15,7 @@ Every number below is labelled with where it came from: **measured** on a card, 
 
 | # | Issue | Basis | Effect on a CR2032 (about 220 mAh) | Status |
 |---|---|---|---|---|
-| 1 | Timed sleep stays awake on its second call | Measured; cause is a hypothesis | 3.0 to 3.7 mA: flat in about 2.5 to 3 days. Link not reset. | Fixed in firmware; simulated, not yet run on a card |
+| 1 | Timed sleep stays awake on its second call | Measured; cause is a hypothesis | 3.0 to 3.7 mA: flat in about 2.5 to 3 days. Link not reset. | Fixed in firmware; 0.0 mA after great and little luck on a V0.3 card (Run 3); not yet rerun on V0.2 |
 | 2 | Mic and NFC tag always powered | Datasheet estimate | About 0.2 mA: flat in about 6.5 weeks | Unmeasured on V0.2; V0.3 switches them from PC1 |
 | 3 | No LED current limiting | Measured current; rail sag unmeasured | 25.5 mA per lit 4-LED bank; MCU possibly out of spec while lit | Open; no resistor wanted |
 | 4 | Copper under the cell's outer edge | Board files | None unless the mask wears through | Latent risk |
@@ -64,6 +64,16 @@ Reported by the tester; not recorded. Unfixed firmware.
 | Bad luck | 0.0 mA | 1 (the live-URL wait) |
 
 The lower 3.0 to 3.2 mA against Run 1's 3.7 mA is consistent with the same awake state on a cell that had sagged during testing. How long each reading was watched was not recorded.
+
+### Run 3: the fixed firmware on a V0.3 card
+
+- **Date:** 2026-12-16.
+- **Card:** the first V0.3 board (`hardware/V0.3_NFC_IE8T3`), `production-pond` built from commit `519a064`.
+- **Meter and wiring:** the same Pokit meter, in series with the ground return as in Setup.
+- **Reported result:** great luck and little luck both go to 0.0 mA once the animation ends. No recording was kept, and how long the reading was watched afterwards was not noted.
+- **The same session, without the meter:** the boot light and walk ran as on V0.2, a phone tap opened the pond with the card's fortune (the tag is written through the PC1 rail), and blowing was heard (the mic runs from the same rail).
+
+What it does and does not show. The two fortunes that held a V0.2 card at 3.0 to 3.7 mA now end under the meter's 1 mA floor, on the fixed firmware. It is not a before and after on one card: this board never carried the old firmware, and the V0.2 card has not been rerun. It also says nothing about which explanation of the hang was right, only that the firmware no longer shows it.
 
 ### What the measurements do not tell us
 
