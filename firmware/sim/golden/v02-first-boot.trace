@@ -1,0 +1,179 @@
+      +0.000  coin in: board V0.2, virgin card
+      +0.000  pin PA1: out
+      +0.000  pin PA2: out
+      +0.000  pin PA3: out
+      +0.000  pin PA4: out
+      +0.000  pin PA5: out
+      +0.000  pin PA6: out
+      +0.000  pin PA7: out
+      +0.000  pin PB2: out
+      +0.000  pin PB3: out
+      +0.000  pin PB0: in, input off
+      +0.000  pin PB4: in, input off
+      +0.000  pin PB5: in, input off
+      +0.000  pin PB1: in, input off
+      +0.000  pin PC0: in, input off
+      +0.000  pin PC1: in, input off
+      +0.000  pin PC2: in, input off
+      +0.000  pin PC3: in, input off
+      +0.000  ADC1.CTRLC = 0x13
+      +0.000  ADC1.MUXPOS = 0x06
+      +0.000  ADC1.CTRLA = 0x03
+      +0.000  ADC1.COMMAND = 0x01
+   +1541.512  leds bank0=978.718ms (2101 changes, e8288600)
+      +0.000  pin PB0: in, pull-up
+      +0.000  pin PB1: in, pull-up
+      +0.000  i2c: on
+      +0.000  i2c: clock 25000 Hz
+      +1.440  i2c write 0x53 [00 00 e1]: ok
+      +7.440  i2c write 0x53 [00 01 40]: ok
+      +7.440  i2c write 0x53 [00 02 40]: ok
+      +7.440  i2c write 0x53 [00 03 00]: ok
+      +7.440  i2c write 0x53 [00 04 03]: ok
+      +7.440  i2c write 0x53 [00 05 3d]: ok
+      +7.440  i2c write 0x53 [00 06 d1]: ok
+      +7.440  i2c write 0x53 [00 07 01]: ok
+      +7.440  i2c write 0x53 [00 08 39]: ok
+      +7.440  i2c write 0x53 [00 09 55]: ok
+      +7.440  i2c write 0x53 [00 0a 04]: ok
+      +7.440  i2c write 0x53 [00 0b 64]: ok
+      +7.440  i2c write 0x53 [00 0c 75]: ok
+      +7.440  i2c write 0x53 [00 0d 63]: ok
+      +7.440  i2c write 0x53 [00 0e 6b]: ok
+      +7.440  i2c write 0x53 [00 0f 79]: ok
+      +7.440  i2c write 0x53 [00 10 2e]: ok
+      +7.440  i2c write 0x53 [00 11 64]: ok
+      +7.440  i2c write 0x53 [00 12 61]: ok
+      +7.440  i2c write 0x53 [00 13 76]: ok
+      +7.440  i2c write 0x53 [00 14 69]: ok
+      +7.440  i2c write 0x53 [00 15 64]: ok
+      +7.440  i2c write 0x53 [00 16 79]: ok
+      +7.440  i2c write 0x53 [00 17 61]: ok
+      +7.440  i2c write 0x53 [00 18 6e]: ok
+      +7.440  i2c write 0x53 [00 19 67]: ok
+      +7.440  i2c write 0x53 [00 1a 2e]: ok
+      +7.440  i2c write 0x53 [00 1b 77]: ok
+      +7.440  i2c write 0x53 [00 1c 6f]: ok
+      +7.440  i2c write 0x53 [00 1d 72]: ok
+      +7.440  i2c write 0x53 [00 1e 6b]: ok
+      +7.440  i2c write 0x53 [00 1f 2f]: ok
+      +7.440  i2c write 0x53 [00 20 3f]: ok
+      +7.440  i2c write 0x53 [00 21 64]: ok
+      +7.440  i2c write 0x53 [00 22 3d]: ok
+      +7.440  i2c write 0x53 [00 23 30]: ok
+      +7.440  i2c write 0x53 [00 24 26]: ok
+      +7.440  i2c write 0x53 [00 25 63]: ok
+      +7.440  i2c write 0x53 [00 26 3d]: ok
+      +7.440  i2c write 0x53 [00 27 33]: ok
+      +7.440  i2c write 0x53 [00 28 34]: ok
+      +7.440  i2c write 0x53 [00 29 41]: ok
+      +7.440  i2c write 0x53 [00 2a 38]: ok
+      +7.440  i2c write 0x53 [00 2b 47]: ok
+      +7.440  i2c write 0x53 [00 2c 38]: ok
+      +7.440  i2c write 0x53 [00 2d 34]: ok
+      +7.440  i2c write 0x53 [00 2e 34]: ok
+      +7.440  i2c write 0x53 [00 2f 26]: ok
+      +7.440  i2c write 0x53 [00 30 67]: ok
+      +7.440  i2c write 0x53 [00 31 3d]: ok
+      +7.440  i2c write 0x53 [00 32 30]: ok
+      +7.440  i2c write 0x53 [00 33 30]: ok
+      +7.440  i2c write 0x53 [00 34 30]: ok
+      +7.440  i2c write 0x53 [00 35 30]: ok
+      +7.440  i2c write 0x53 [00 36 26]: ok
+      +7.440  i2c write 0x53 [00 37 74]: ok
+      +7.440  i2c write 0x53 [00 38 3d]: ok
+      +7.440  i2c write 0x53 [00 39 64]: ok
+      +7.440  i2c write 0x53 [00 3a 61]: ok
+      +7.440  i2c write 0x53 [00 3b 61]: ok
+      +7.440  i2c write 0x53 [00 3c 39]: ok
+      +7.440  i2c write 0x53 [00 3d 30]: ok
+      +7.440  i2c write 0x53 [00 3e 65]: ok
+      +7.440  i2c write 0x53 [00 3f 63]: ok
+      +7.440  i2c write 0x53 [00 40 32]: ok
+      +7.440  i2c write 0x53 [00 41 36]: ok
+      +7.440  i2c write 0x53 [00 42 64]: ok
+      +7.440  i2c write 0x53 [00 43 fe]: ok
+      +7.080  i2c write 0x53 [00 00]: ok
+      +6.120  i2c read 0x53 @0x0000 [e1 40 40 00 03 3d d1 01 39 55 04 64 75 63 6b 79]: ok
+      +1.080  i2c write 0x53 [00 10]: ok
+      +6.120  i2c read 0x53 @0x0010 [2e 64 61 76 69 64 79 61 6e 67 2e 77 6f 72 6b 2f]: ok
+      +1.080  i2c write 0x53 [00 20]: ok
+      +6.120  i2c read 0x53 @0x0020 [3f 64 3d 30 26 63 3d 33 34 41 38 47 38 34 34 26]: ok
+      +1.080  i2c write 0x53 [00 30]: ok
+      +6.120  i2c read 0x53 @0x0030 [67 3d 30 30 30 30 26 74 3d 64 61 61 39 30 65 63]: ok
+      +1.080  i2c write 0x53 [00 40]: ok
+      +1.800  i2c read 0x53 @0x0040 [32 36 64 fe]: ok
+      +4.000  eeprom[0] = 0x50
+      +4.000  eeprom[1] = 0x44
+      +4.000  eeprom[2] = 0x01
+      +4.000  eeprom[3] = 0x00
+      +4.000  eeprom[4] = 0x00
+      +4.000  eeprom[5] = 0x00
+      +4.000  eeprom[6] = 0x52
+      +4.000  eeprom[7] = 0x00
+      +1.440  i2c write 0x53 [00 23 30]: ok
+      +7.440  i2c write 0x53 [00 32 30]: ok
+      +7.440  i2c write 0x53 [00 33 30]: ok
+      +7.440  i2c write 0x53 [00 34 30]: ok
+      +7.440  i2c write 0x53 [00 35 30]: ok
+      +7.440  i2c write 0x53 [00 39 64]: ok
+      +7.440  i2c write 0x53 [00 3a 61]: ok
+      +7.440  i2c write 0x53 [00 3b 61]: ok
+      +7.440  i2c write 0x53 [00 3c 39]: ok
+      +7.440  i2c write 0x53 [00 3d 30]: ok
+      +7.440  i2c write 0x53 [00 3e 65]: ok
+      +7.440  i2c write 0x53 [00 3f 63]: ok
+      +7.440  i2c write 0x53 [00 40 32]: ok
+      +7.440  i2c write 0x53 [00 41 36]: ok
+      +7.440  i2c write 0x53 [00 42 64]: ok
+      +6.000  i2c: off
+   +4759.952  leds bank0=1110.488ms bank1=380.012ms bank2=279.996ms bank3=179.996ms bank4=734.960ms bank5=735.020ms bank6=735.004ms bank7=735.020ms bank8=735.020ms (64 changes, abc5f04f)
+      +0.000  ADC1.CTRLA = 0x02
+      +0.000  i2c: on
+      +1.440  i2c write 0x53 [00 23 33]: ok
+      +6.000  i2c: off
+  +14700.732  leds bank6=8263.446ms (27614 changes, 2a3e14d4)
+      +0.000  RTC.PITCTRLA = 0x71
+      +0.000  RTC.PITINTCTRL = 0x01
+ +300000.000  sleep power-down: woke on the PIT x300, 300000.000 ms asleep
+      +0.000  RTC.PITINTCTRL = 0x00
+      +0.000  RTC.PITCTRLA = 0x00
+      +0.000  i2c: on
+      +1.440  i2c write 0x53 [00 23 30]: ok
+      +6.000  i2c: off
+      +0.000  ADC0.CTRLA = 0x00
+      +0.000  pin PB0: in, input off
+      +0.000  pin PB2: out, input off
+      +0.000  pin PB3: out, input off
+      +0.000  pin PB1: in, input off
+      +0.000  pin PA1: out, input off
+      +0.000  pin PA2: out, input off
+      +0.000  pin PA3: out, input off
+      +0.000  pin PA4: out, input off
+      +0.000  pin PA5: out, input off
+      +0.000  pin PA6: out, input off
+      +0.000  pin PA7: out, input off
+      +0.000  sleep power-down: for good, nothing can wake it
+      +0.000    PA0 in
+      +0.000    PA1 out, input off
+      +0.000    PA2 out, input off
+      +0.000    PA3 out, input off
+      +0.000    PA4 out, input off
+      +0.000    PA5 out, input off
+      +0.000    PA6 out, input off
+      +0.000    PA7 out, input off
+      +0.000    PB0 in, input off
+      +0.000    PB1 in, input off
+      +0.000    PB2 out, input off
+      +0.000    PB3 out, input off
+      +0.000    PB4 in, input off
+      +0.000    PB5 in, input off
+      +0.000    PC0 in, input off
+      +0.000    PC1 in, input off
+      +0.000    PC2 in, input off
+      +0.000    PC3 in, input off
+      +0.000    ADC0 off, ADC1 off, PIT off, TWI off
+      +0.000    note: on this board the mic and tag sit on the battery, about 0.2 mA
+      +0.000  asleep for good
+      +0.000  tag url: ducky.davidyang.work/?d=0&c=34A8G844&g=0000&t=daa90ec26d
+      +0.000  eeprom: 50 44 01 00 00 00 52 00

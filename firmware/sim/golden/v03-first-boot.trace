@@ -1,0 +1,61 @@
+      +0.000  coin in: board V0.3, virgin card
+      +0.000  pin PA1: out
+      +0.000  pin PA2: out
+      +0.000  pin PA3: out
+      +0.000  pin PA4: out
+      +0.000  pin PA5: out
+      +0.000  pin PA6: out
+      +0.000  pin PA7: out
+      +0.000  pin PB2: out
+      +0.000  pin PB3: out
+      +0.000  pin PB0: in, input off
+      +0.000  pin PB4: in, input off
+      +0.000  pin PB5: in, input off
+      +0.000  pin PB1: in, input off
+      +0.000  pin PC0: in, input off
+      +0.000  pin PC1: in, input off
+      +0.000  pin PC2: in, input off
+      +0.000  pin PC3: in, input off
+      +0.000  ADC1.CTRLC = 0x13
+      +0.000  ADC1.MUXPOS = 0x06
+      +0.000  ADC1.CTRLA = 0x03
+      +0.000  ADC1.COMMAND = 0x01
+   +1541.512  leds bank0=978.718ms (2101 changes, e8288600)
+      +0.000  pin PB0: in, pull-up
+      +0.000  pin PB1: in, pull-up
+      +0.000  i2c: on
+      +0.000  i2c: clock 25000 Hz
+      +0.360  i2c write 0x53 [00 00 e1]: no answer, tag has no power
+     +12.360  i2c write 0x53 [00 00 e1]: no answer, tag has no power
+     +12.360  i2c write 0x53 [00 00 e1]: no answer, tag has no power
+     +12.360  i2c write 0x53 [00 00 e1]: no answer, tag has no power
+     +12.000  i2c: off
+   +4759.716  leds bank0=478.492ms bank1=379.996ms bank2=280.012ms bank3=179.996ms bank4=735.020ms bank5=734.992ms bank6=735.016ms bank7=734.976ms bank8=734.976ms (64 changes, 099c2289)
+      +0.000  ADC1.CTRLA = 0x02
+      +0.000  i2c: on
+      +0.360  i2c write 0x53 [00 00 e1]: no answer, tag has no power
+     +12.360  i2c write 0x53 [00 00 e1]: no answer, tag has no power
+     +12.360  i2c write 0x53 [00 00 e1]: no answer, tag has no power
+     +12.360  i2c write 0x53 [00 00 e1]: no answer, tag has no power
+     +12.000  i2c: off
+  +14700.732  leds bank6=8263.456ms (27614 changes, 2ed8d643)
+      +0.000  i2c: on
+      +0.360  i2c write 0x53 [00 23 30]: no answer, tag has no power
+     +12.360  i2c write 0x53 [00 23 30]: no answer, tag has no power
+     +12.360  i2c write 0x53 [00 23 30]: no answer, tag has no power
+     +12.360  i2c write 0x53 [00 23 30]: no answer, tag has no power
+     +12.000  i2c: off
+      +0.000  RTC.PITCTRLA = 0x71
+      +0.000  RTC.PITINTCTRL = 0x01
+   +1000.000  sleep power-down: woke on the PIT x1, 1000.000 ms asleep
+      +0.000  RTC.PITINTCTRL = 0x00
+      +0.000  RTC.PITCTRLA = 0x00
+      +0.000  i2c: on
+      +0.360  i2c write 0x53 [00 23 30]: no answer, tag has no power
+     +12.360  i2c write 0x53 [00 23 30]: no answer, tag has no power
+     +12.360  i2c write 0x53 [00 23 30]: no answer, tag has no power
+     +12.360  i2c write 0x53 [00 23 30]: no answer, tag has no power
+     +12.000  i2c: off
+      +0.000  hung: awake, waiting on RTC.STATUS forever
+      +0.000  tag url: (blank)
+      +0.000  eeprom: ff ff ff ff ff ff ff ff
