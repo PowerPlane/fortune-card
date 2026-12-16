@@ -49,7 +49,7 @@ SCENARIOS = {
     "fire-blown-out": dict(fortune=BAD, blows=[(9000, 9400)]),
     "first-boot": dict(fortune=UNCERTAIN, virgin=True),
     "coin-pulled-mid-claim": dict(fortune=UNCERTAIN, counter=5, tag_digit="2"),
-    "phone-in-the-way": dict(fortune=UNCERTAIN, rf_busy=[(6400, 6430)]),
+    "phone-in-the-way": dict(fortune=UNCERTAIN, rf_busy=[(6400, 6452)]),
     "phone-parked": dict(fortune=UNCERTAIN, rf_busy=[(6000, FOREVER)]),
     "claim": dict(fortune=UNCERTAIN, blows=FOUR_BLOWS),
     "claim-then-leave": dict(fortune=UNCERTAIN, blows=FOUR_BLOWS + FOUR_MORE),
@@ -139,12 +139,13 @@ def setUpModule():
 
 
 def simulate(board, fortune=UNCERTAIN, virgin=False, counter=None, tag_digit=None,
-             blows=(), rf_busy=(), taps=(), erratum=True, extra=(), fresh=False):
-    key = (board, fortune, virgin, counter, tag_digit, tuple(blows), tuple(rf_busy),
+             blows=(), rf_busy=(), taps=(), erratum=True, extra=(), fresh=False,
+             firmware="pond"):
+    key = (firmware, board, fortune, virgin, counter, tag_digit, tuple(blows), tuple(rf_busy),
            tuple(taps), erratum, tuple(extra))
     if key in _cache and not fresh:
         return _cache[key]
-    binary = os.path.join(BUILD, "pond-f%d" % fortune)
+    binary = os.path.join(BUILD, firmware, "%s-f%d" % (firmware, fortune))
     if not os.path.exists(binary):
         raise unittest.SkipTest("no %s: run `make` first" % binary)
     args = [binary, "--board", board]
@@ -254,10 +255,6 @@ class TheFortune(unittest.TestCase):
         self.assertGreaterEqual(len(refused), 1, "the scenario no longer puts a phone in the way")
         self.assertEqual(1, len(t.find(self.DIGIT % 3)))
 
-    # Today's firmware hangs here: its timed sleep never returns from a second
-    # call in one boot, and this path sleeps more than once. The simulator
-    # reproduces that with the fault megaTinyCore's errata notes describe.
-    @unittest.expectedFailure
     def test_a_digit_that_never_took_is_not_held_live_for_five_minutes(self):
         t = scenario("v02", "phone-parked")
         self.assertEqual([], t.find(self.DIGIT % 3))
@@ -309,10 +306,6 @@ class TheClaim(unittest.TestCase):
         left = scenario("v02", "claim-then-leave")
         self.assertLess(left.events[-1].us, stayed.events[-1].us - 250_000_000)
 
-    # Today's firmware hangs here: its timed sleep never returns from a second
-    # call in one boot, and this path sleeps more than once. The simulator
-    # reproduces that with the fault megaTinyCore's errata notes describe.
-    @unittest.expectedFailure
     def test_an_arm_that_could_not_be_written_says_so_and_holds_nothing_live(self):
         t = scenario("v02", "claim-cannot-arm")
         # Three hard blinks of every bank at once: nothing else looks like it.
@@ -320,10 +313,6 @@ class TheClaim(unittest.TestCase):
         self.assertEqual(1, len(blink), "no failure blink\n" + t.tail(40))
         self.assertEqual("asleep for good", t.ending)
 
-    # Today's firmware hangs here: its timed sleep never returns from a second
-    # call in one boot, and this path sleeps more than once. The simulator
-    # reproduces that with the fault megaTinyCore's errata notes describe.
-    @unittest.expectedFailure
     def test_a_claim_that_will_not_clear_is_retried_for_about_a_minute(self):
         t = scenario("v02", "claim-cannot-disarm")
         self.assertIn("&g=0001&", t.tag_url, "the scenario no longer leaves the claim stuck")
@@ -333,11 +322,144 @@ class TheClaim(unittest.TestCase):
 
 class SleepingForGood(unittest.TestCase):
     def test_a_v02_card_goes_to_sleep_with_nothing_left_on(self):
-        for name in ("uncertain", "fire-blown-out", "claim"):
+        for name in sorted(SCENARIOS):
             with self.subTest(scenario=name):
                 t = scenario("v02", name)
                 self.assertEqual("asleep for good", t.ending)
                 self.assertEqual([], t.leaks)
+
+
+class TheTimedSleep(unittest.TestCase):
+    """The nap behind the live window, the great and little luck holds, and
+    every retry. It used to work once per boot and hang on the second call,
+    awake at 3.7 mA with the lights off (docs/power-drain.md)."""
+
+    def test_great_and_little_luck_get_through_their_second_sleep(self):
+        for fortune in (GREAT, LITTLE):
+            with self.subTest(fortune=fortune):
+                t = simulate("v02", fortune=fortune)
+                naps = [e.text for e in t.find(r"^sleep power-down: woke")]
+                self.assertEqual(2, len(naps), t.tail())
+                self.assertIn("x12,", naps[0])      # the hold, bank latched on
+                self.assertIn("x300,", naps[1])     # the live window
+                self.assertEqual("asleep for good", t.ending)
+                self.assertIn("?d=0&", t.tag_url, "the fortune was never taken off the tag")
+
+    def test_every_scenario_ends_asleep(self):
+        for board in BOARDS:
+            for name in sorted(SCENARIOS):
+                with self.subTest(board=board, scenario=name):
+                    self.assertEqual("asleep for good", scenario(board, name).ending)
+
+    def test_the_pit_is_started_once_and_stopped_only_for_the_final_sleep(self):
+        for name in ("great", "phone-parked", "claim-cannot-disarm"):
+            with self.subTest(scenario=name):
+                t = scenario("v02", name)
+                self.assertEqual(1, len(t.find(r"^RTC\.PITCTRLA = 0x71$")))
+                stops = t.find(r"^RTC\.PITCTRLA = 0x00$")
+                self.assertEqual(1, len(stops))
+                at = t.events.index
+                self.assertGreater(at(stops[0]), at(t.last(r"^sleep power-down: woke")))
+                self.assertLess(at(stops[0]), at(t.first(r"^sleep power-down: for good")))
+
+    def test_nothing_waits_on_the_rtc_status_register(self):
+        # With or without the fault, the result is the same card.
+        with_fault = simulate("v02", fortune=GREAT)
+        without = simulate("v02", fortune=GREAT, erratum=False)
+        self.assertEqual(with_fault.golden(), without.golden())
+
+    def test_a_later_sleep_is_not_cut_short_by_a_tick_left_over_from_before(self):
+        # The PIT free-runs between calls now, so a stale tick is waiting
+        # when the live window starts. It must not count as the first second.
+        t = simulate("v02", fortune=GREAT)
+        window = t.find(r"^sleep power-down: woke on the PIT x300, (\d+)\.\d+ ms asleep$")
+        self.assertEqual(1, len(window))
+        asleep_ms = float(re.search(r"x300, ([\d.]+) ms", window[0].text).group(1))
+        self.assertGreater(asleep_ms, 299_000)
+        self.assertLessEqual(asleep_ms, 300_000)
+
+    def test_the_frozen_nfc_firmware_got_the_same_fix(self):
+        t = simulate("v02", fortune=GREAT, firmware="nfc")
+        self.assertEqual(2, len(t.find(r"^sleep power-down: woke")), t.tail())
+        self.assertEqual("asleep for good", t.ending)
+        self.assertEqual([], t.leaks)
+
+
+class BoardV03(unittest.TestCase):
+    """V0.3 powers the microphone and the tag from PC1. The same firmware
+    binary runs on V0.2, where PC1 goes nowhere."""
+
+    RAIL = r"^pin PC1: "
+
+    def test_power_comes_up_from_a_rail_held_low_first(self):
+        # ST errata ES0617 1.1.1: the tag can lock up if its supply is not
+        # brought to zero before it rises. A floating pin does not do that.
+        t = scenario("v03", "uncertain")
+        steps = t.find(self.RAIL)
+        self.assertEqual("pin PC1: out low", steps[0].text)
+        self.assertEqual("pin PC1: out high", steps[1].text)
+        self.assertGreaterEqual(steps[1].us - steps[0].us, 1000)
+
+    def test_the_mic_and_tag_are_left_alone_until_power_has_settled(self):
+        # The tag wants 0.6 ms. The mic's start-up time is not in its
+        # datasheet; 15 ms is the margin held here until it is measured.
+        t = scenario("v03", "uncertain")
+        on = t.first(r"^board: rail on")
+        adc = t.first(r"^ADC1\.CTRLA = ")
+        i2c = t.first(r"^i2c")
+        self.assertGreaterEqual(adc.us - on.us, 15_000)
+        self.assertGreaterEqual(i2c.us - on.us, 15_000)
+
+    def test_the_tag_always_answers(self):
+        for name in sorted(SCENARIOS):
+            with self.subTest(scenario=name):
+                t = scenario("v03", name)
+                self.assertEqual([], t.find(r"tag has no power|tag still booting"))
+                self.assertEqual([], t.find(r"^error: "))
+
+    def test_every_scenario_ends_with_the_same_tag_as_on_v02(self):
+        for name in sorted(SCENARIOS):
+            with self.subTest(scenario=name):
+                old, new = scenario("v02", name), scenario("v03", name)
+                self.assertEqual(old.tag_url, new.tag_url)
+                self.assertEqual(old.events[-1].text, new.events[-1].text)  # eeprom
+
+    def test_blowing_is_heard(self):
+        t = scenario("v03", "claim")
+        self.assertEqual(1, len(t.find(r"^i2c write 0x53 \[00 35 31\]: ok$")), "claim never armed")
+
+    def test_power_stays_on_until_the_last_word_to_the_tag_is_finished(self):
+        for name in sorted(SCENARIOS):
+            with self.subTest(scenario=name):
+                t = scenario("v03", name)
+                offs = t.find(r"^board: rail off")
+                self.assertEqual(1, len(offs), "the rail should go off exactly once")
+                last_write = t.last(r"^i2c write .*: ok$")
+                self.assertGreaterEqual(offs[0].us - last_write.us, 5000)
+
+    def test_it_sleeps_with_the_rail_driven_low_and_nothing_feeding_it(self):
+        for name in sorted(SCENARIOS):
+            with self.subTest(scenario=name):
+                t = scenario("v03", name)
+                self.assertEqual([], t.leaks)
+                self.assertEqual(1, len(t.find(r"^  PC1 out low")))
+                self.assertEqual(1, len(t.find(r"^  PB0 in, input off$")))
+                self.assertEqual(1, len(t.find(r"^  PB1 in, input off$")))
+
+    def test_the_tap_and_touch_pins_are_parked(self):
+        t = scenario("v03", "uncertain")
+        self.assertEqual(1, len(t.find(r"^  PC2 in, input off$")))
+        self.assertEqual(1, len(t.find(r"^  PC3 in, input off$")))
+
+    def test_both_boards_run_the_same_show(self):
+        # One binary: the same pins driven, the same light, the same words to
+        # the tag, the same sleeps. Only what the board does with PC1 differs.
+        def essence(trace):
+            return [e.text for e in trace.events
+                    if not re.search(r"^(coin in|board: |  note: )", e.text)]
+        for name in sorted(SCENARIOS):
+            with self.subTest(scenario=name):
+                self.assertEqual(essence(scenario("v02", name)), essence(scenario("v03", name)))
 
 
 if __name__ == "__main__":

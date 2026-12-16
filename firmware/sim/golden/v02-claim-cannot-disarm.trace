@@ -12,15 +12,16 @@
       +0.000  pin PB4: in, input off
       +0.000  pin PB5: in, input off
       +0.000  pin PB1: in, input off
-      +0.000  pin PC0: in, input off
-      +0.000  pin PC1: in, input off
       +0.000  pin PC2: in, input off
       +0.000  pin PC3: in, input off
+      +0.000  pin PC1: out low
+      +2.000  pin PC1: out high
+     +20.000  pin PC0: in, input off
       +0.000  ADC1.CTRLC = 0x13
       +0.000  ADC1.MUXPOS = 0x06
       +0.000  ADC1.CTRLA = 0x03
       +0.000  ADC1.COMMAND = 0x01
-   +1541.512  leds bank0=978.718ms (2101 changes, e8288600)
+   +1541.512  leds bank0=978.718ms (2101 changes, 75e3e426)
       +0.000  pin PB0: in, pull-up
       +0.000  pin PB1: in, pull-up
       +0.000  i2c: on
@@ -41,7 +42,7 @@
       +7.440  i2c write 0x53 [00 41 36]: ok
       +7.440  i2c write 0x53 [00 42 64]: ok
       +6.000  i2c: off
-   +3546.896  leds bank0=541.496ms bank1=379.996ms bank2=279.996ms bank3=180.000ms bank4=575.004ms bank5=542.028ms bank6=455.000ms bank7=454.976ms bank8=454.976ms (55 changes, fa1f2bbc)
+   +3524.896  leds bank0=541.496ms bank1=379.996ms bank2=279.996ms bank3=180.000ms bank4=575.016ms bank5=520.036ms bank6=455.004ms bank7=454.952ms bank8=454.952ms (55 changes, fdb801e2)
       +0.000  i2c: on
       +4.000  eeprom[4] = 0x01
       +4.000  eeprom[6] = 0x47
@@ -60,7 +61,7 @@
       +7.440  i2c write 0x53 [00 41 63]: ok
       +7.440  i2c write 0x53 [00 42 36]: ok
       +6.000  i2c: off
- +301004.832  leds bank0=85.000ms bank1=85.000ms bank2=85.000ms bank3=85.000ms bank4=85.000ms bank5=85.000ms bank6=85.000ms bank7=85.000ms bank8=85.000ms (11 changes, 3796eb70)
+ +301004.836  leds bank0=85.000ms bank1=85.000ms bank2=85.000ms bank3=85.000ms bank4=85.000ms bank5=85.000ms bank6=85.000ms bank7=85.000ms bank8=85.000ms (11 changes, 3796eb70)
       +0.000  ADC1.CTRLA = 0x02
       +0.000  i2c: on
       +0.360  i2c write 0x53 [00 23 30]: no answer, a phone has the tag
@@ -76,7 +77,6 @@
       +0.000  RTC.PITINTCTRL = 0x01
    +1000.000  sleep power-down: woke on the PIT x1, 1000.000 ms asleep
       +0.000  RTC.PITINTCTRL = 0x00
-      +0.000  RTC.PITCTRLA = 0x00
       +0.000  i2c: on
       +0.360  i2c write 0x53 [00 23 30]: no answer, a phone has the tag
      +12.360  i2c write 0x53 [00 23 30]: no answer, a phone has the tag
@@ -87,6 +87,137 @@
      +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
      +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
      +12.000  i2c: off
-      +0.000  hung: awake, waiting on RTC.STATUS forever
+      +0.000  RTC.PITINTCTRL = 0x01
+    +901.120  sleep power-down: woke on the PIT x1, 901.120 ms asleep
+      +0.000  RTC.PITINTCTRL = 0x00
+      +0.000  i2c: on
+      +0.360  i2c write 0x53 [00 23 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 23 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 23 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 23 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.000  i2c: off
+      +0.000  RTC.PITINTCTRL = 0x01
+    +901.120  sleep power-down: woke on the PIT x1, 901.120 ms asleep
+      +0.000  RTC.PITINTCTRL = 0x00
+      +0.000  i2c: on
+      +0.360  i2c write 0x53 [00 23 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 23 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 23 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 23 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.000  i2c: off
+      +0.000  RTC.PITINTCTRL = 0x01
+    +901.120  sleep power-down: woke on the PIT x1, 901.120 ms asleep
+      +0.000  RTC.PITINTCTRL = 0x00
+      +0.000  i2c: on
+      +0.360  i2c write 0x53 [00 23 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 23 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 23 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 23 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.000  i2c: off
+      +0.000  RTC.PITINTCTRL = 0x01
+    +901.120  sleep power-down: woke on the PIT x1, 901.120 ms asleep
+      +0.000  RTC.PITINTCTRL = 0x00
+      +0.000  RTC.PITINTCTRL = 0x01
+   +1000.000  sleep power-down: woke on the PIT x1, 1000.000 ms asleep
+      +0.000  RTC.PITINTCTRL = 0x00
+      +0.000  i2c: on
+      +0.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.000  i2c: off
+      +0.000  RTC.PITINTCTRL = 0x01
+   +1950.560  sleep power-down: woke on the PIT x2, 1950.560 ms asleep
+      +0.000  RTC.PITINTCTRL = 0x00
+      +0.000  i2c: on
+      +0.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.000  i2c: off
+      +0.000  RTC.PITINTCTRL = 0x01
+   +3950.560  sleep power-down: woke on the PIT x4, 3950.560 ms asleep
+      +0.000  RTC.PITINTCTRL = 0x00
+      +0.000  i2c: on
+      +0.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.000  i2c: off
+      +0.000  RTC.PITINTCTRL = 0x01
+   +7950.560  sleep power-down: woke on the PIT x8, 7950.560 ms asleep
+      +0.000  RTC.PITINTCTRL = 0x00
+      +0.000  i2c: on
+      +0.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.000  i2c: off
+      +0.000  RTC.PITINTCTRL = 0x01
+  +15950.560  sleep power-down: woke on the PIT x16, 15950.560 ms asleep
+      +0.000  RTC.PITINTCTRL = 0x00
+      +0.000  i2c: on
+      +0.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.000  i2c: off
+      +0.000  RTC.PITINTCTRL = 0x01
+  +31950.560  sleep power-down: woke on the PIT x32, 31950.560 ms asleep
+      +0.000  RTC.PITINTCTRL = 0x00
+      +0.000  i2c: on
+      +0.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.360  i2c write 0x53 [00 32 30]: no answer, a phone has the tag
+     +12.000  i2c: off
+      +0.000  ADC0.CTRLA = 0x00
+      +0.000  pin PB0: in, input off
+      +0.000  pin PB2: out, input off
+      +0.000  pin PB3: out, input off
+      +0.000  pin PB1: in, input off
+      +0.000  pin PA1: out, input off
+      +0.000  pin PA2: out, input off
+      +0.000  pin PA3: out, input off
+      +0.000  pin PA4: out, input off
+      +0.000  pin PA5: out, input off
+      +0.000  pin PA6: out, input off
+      +0.000  pin PA7: out, input off
+      +0.000  pin PC1: out low
+      +0.000  RTC.PITCTRLA = 0x00
+      +0.000  sleep power-down: for good, nothing can wake it
+      +0.000    PA0 in
+      +0.000    PA1 out, input off
+      +0.000    PA2 out, input off
+      +0.000    PA3 out, input off
+      +0.000    PA4 out, input off
+      +0.000    PA5 out, input off
+      +0.000    PA6 out, input off
+      +0.000    PA7 out, input off
+      +0.000    PB0 in, input off
+      +0.000    PB1 in, input off
+      +0.000    PB2 out, input off
+      +0.000    PB3 out, input off
+      +0.000    PB4 in, input off
+      +0.000    PB5 in, input off
+      +0.000    PC0 in, input off
+      +0.000    PC1 out low
+      +0.000    PC2 in, input off
+      +0.000    PC3 in, input off
+      +0.000    ADC0 off, ADC1 off, PIT off, TWI off
+      +0.000    note: on this board the mic and tag sit on the battery, about 0.2 mA
+      +0.000  asleep for good
       +0.000  tag url: ducky.davidyang.work/?d=0&c=34A8G844&g=0001&t=b12fad3bc6
       +0.000  eeprom: 50 44 01 00 01 00 47 00

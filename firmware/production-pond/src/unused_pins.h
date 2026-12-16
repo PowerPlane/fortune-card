@@ -1,4 +1,4 @@
-// Disable the digital input buffer on every pin the PCB doesn't use.
+// Disable the digital input buffer on every pin nothing reads.
 // Critical for sleep current: a floating input buffer can leak
 // 1-10 uA per pin, dominating the < 1 uA sleep target.
 

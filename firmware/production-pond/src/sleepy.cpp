@@ -6,6 +6,7 @@
 
 #include "leds.h"
 #include "pins.h"
+#include "power.h"
 
 // 16-bit so the pond variant's 300 s live-URL window fits. The ISR writes
 // it and the main context reads it, so every main-context access is inside
@@ -109,6 +110,10 @@ void sleep_timed_seconds(sleep_seconds_t seconds) {
     ADC0.CTRLA &= ~ADC_ENABLE_bm;
     ADC1.CTRLA &= ~ADC_ENABLE_bm;
     disable_all_input_buffers();
+
+    // Every write to the tag has finished by now (each one waits out the
+    // tag's own write time before returning), so its power can go.
+    power_rail_off();
 
     // Nothing needs the PIT again, so this is the one place it is safe to
     // stop it: it takes the 32 kHz oscillator down with it (~1 uA).

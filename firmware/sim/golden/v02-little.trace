@@ -12,15 +12,16 @@
       +0.000  pin PB4: in, input off
       +0.000  pin PB5: in, input off
       +0.000  pin PB1: in, input off
-      +0.000  pin PC0: in, input off
-      +0.000  pin PC1: in, input off
       +0.000  pin PC2: in, input off
       +0.000  pin PC3: in, input off
+      +0.000  pin PC1: out low
+      +2.000  pin PC1: out high
+     +20.000  pin PC0: in, input off
       +0.000  ADC1.CTRLC = 0x13
       +0.000  ADC1.MUXPOS = 0x06
       +0.000  ADC1.CTRLA = 0x03
       +0.000  ADC1.COMMAND = 0x01
-   +1541.512  leds bank0=978.718ms (2101 changes, e8288600)
+   +1541.512  leds bank0=978.718ms (2101 changes, 75e3e426)
       +0.000  pin PB0: in, pull-up
       +0.000  pin PB1: in, pull-up
       +0.000  i2c: on
@@ -51,8 +52,48 @@
       +0.000  RTC.PITINTCTRL = 0x01
   +12000.000  sleep power-down: woke on the PIT x12, 12000.000 ms asleep
       +0.000  RTC.PITINTCTRL = 0x00
-      +0.000  RTC.PITCTRLA = 0x00
       +0.000  leds bank5=12000.000ms (1 changes, da1212ab)
-      +0.000  hung: awake, waiting on RTC.STATUS forever
-      +0.000  tag url: ducky.davidyang.work/?d=2&c=34A8G844&g=0000&t=daa90ec26d
+      +0.000  RTC.PITINTCTRL = 0x01
+ +300000.000  sleep power-down: woke on the PIT x300, 300000.000 ms asleep
+      +0.000  RTC.PITINTCTRL = 0x00
+      +0.000  i2c: on
+      +1.440  i2c write 0x53 [00 23 30]: ok
+      +6.000  i2c: off
+      +0.000  ADC0.CTRLA = 0x00
+      +0.000  pin PB0: in, input off
+      +0.000  pin PB2: out, input off
+      +0.000  pin PB3: out, input off
+      +0.000  pin PB1: in, input off
+      +0.000  pin PA1: out, input off
+      +0.000  pin PA2: out, input off
+      +0.000  pin PA3: out, input off
+      +0.000  pin PA4: out, input off
+      +0.000  pin PA5: out, input off
+      +0.000  pin PA6: out, input off
+      +0.000  pin PA7: out, input off
+      +0.000  pin PC1: out low
+      +0.000  RTC.PITCTRLA = 0x00
+      +0.000  sleep power-down: for good, nothing can wake it
+      +0.000    PA0 in
+      +0.000    PA1 out, input off
+      +0.000    PA2 out, input off
+      +0.000    PA3 out, input off
+      +0.000    PA4 out, input off
+      +0.000    PA5 out, input off
+      +0.000    PA6 out, input off
+      +0.000    PA7 out, input off
+      +0.000    PB0 in, input off
+      +0.000    PB1 in, input off
+      +0.000    PB2 out, input off
+      +0.000    PB3 out, input off
+      +0.000    PB4 in, input off
+      +0.000    PB5 in, input off
+      +0.000    PC0 in, input off
+      +0.000    PC1 out low
+      +0.000    PC2 in, input off
+      +0.000    PC3 in, input off
+      +0.000    ADC0 off, ADC1 off, PIT off, TWI off
+      +0.000    note: on this board the mic and tag sit on the battery, about 0.2 mA
+      +0.000  asleep for good
+      +0.000  tag url: ducky.davidyang.work/?d=0&c=34A8G844&g=0000&t=daa90ec26d
       +0.000  eeprom: 50 44 01 00 00 00 52 00

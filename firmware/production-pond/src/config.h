@@ -146,6 +146,19 @@ constexpr uint16_t BLOW_RIPPLE_STEP_MS = 80;
 // Fade-out used on fire timeout (no blow) -- a slower, sadder die.
 constexpr uint16_t FIRE_TIMEOUT_FADE_MS = 600;
 
+// ---- Power rail for the mic and the tag (V0.3) -----------------------------
+// See power.h. Both waits happen once, at coin-in, before the first LED.
+//
+// Held low first so the tag's supply starts from zero: ST's errata for the
+// ST25DV04KC (ES0617, 1.1.1) describe a lock-up when it does not. C1 is
+// 100 nF behind 470 ohm, a 47 us time constant, so 2 ms is forty of them.
+constexpr uint8_t RAIL_DISCHARGE_MS = 2;
+// Then up, and wait before the ADC or I2C touch anything. The tag boots in
+// 0.6 ms. The microphone's start-up time is not in its datasheet; 20 ms is
+// a guess with room in it, invisible ahead of a 900 ms ramp. The bring-up
+// test for the rail measures the real figure.
+constexpr uint8_t RAIL_SETTLE_MS = 20;
+
 // -- RNG ------------------------------------------------------------------
 // Number of ADC samples folded into the initial seed at boot.
 constexpr uint8_t RNG_SEED_SAMPLES = 64;

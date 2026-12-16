@@ -48,6 +48,7 @@
 #include "ndef.h"
 #include "provision.h"
 #include "pins.h"
+#include "power.h"
 #include "pwm.h"
 #include "rng.h"
 #include "sleepy.h"
@@ -118,6 +119,11 @@ void setup() {
     bank_init();
     pwm_init();
     configure_unused_pins();
+
+    // V0.3 powers the mic and the tag from a pin. Nothing below may touch
+    // either until this returns; on V0.2 it is 22 ms of waiting.
+    power_rail_on();
+
     mic_init();
 
     // Seed before the show -- ADC noise during quiet boot is plenty. A

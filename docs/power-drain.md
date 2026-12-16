@@ -5,8 +5,9 @@ November 2026. The question was why a CR2032 left in the card goes flat, and wha
 **Where it stands:**
 
 - **Measured:** after a great-luck or little-luck show, the card stays awake at 3.0 to 3.7 mA with every LED off. After uncertain or bad luck it reads 0.0 mA on the same meter.
-- **Likely cause (firmware):** the timed-sleep routine fails on its second call in a boot. A fix is on branch `claude/sweet-noether-g11mp1` but has not been run on a card.
-- **Still unmeasured:** the standby draw of the mic and NFC tag, which sit on the battery net. The datasheets put it near 0.2 mA, which the meter cannot resolve.
+- **Likely cause (firmware):** the timed-sleep routine fails on its second call in a boot. The fix is in `production-pond` and `production-nfc` as of December 2026. The card simulator (`firmware/sim`) reproduces the hang with the fault described below and shows the fixed firmware getting past it, but the fix has not been run on a card.
+- **Still unmeasured:** the standby draw of the mic and NFC tag, which sit on the battery net on V0.2. The datasheets put it near 0.2 mA, which the meter cannot resolve.
+- **December 2026 update:** the V0.3 board (`hardware/V0.3_NFC_IE8T3`) follows the board plan in Issue 2: the mic and tag are powered from PC1 through R1 (470 Ω), and the tag's GPO goes to PC2. `production-pond` drives PC1 (`power.h`) and the same binary runs on V0.2. The sections below are kept as written in November.
 
 Every number below is labelled with where it came from: **measured** on a card, read from a **datasheet**, **estimated** from those, or a **hypothesis**.
 
@@ -14,8 +15,8 @@ Every number below is labelled with where it came from: **measured** on a card, 
 
 | # | Issue | Basis | Effect on a CR2032 (about 220 mAh) | Status |
 |---|---|---|---|---|
-| 1 | Timed sleep stays awake on its second call | Measured; cause is a hypothesis | 3.0 to 3.7 mA: flat in about 2.5 to 3 days. Link not reset. | Fix pushed, untested |
-| 2 | Mic and NFC tag always powered | Datasheet estimate | About 0.2 mA: flat in about 6.5 weeks | Unmeasured; board change planned |
+| 1 | Timed sleep stays awake on its second call | Measured; cause is a hypothesis | 3.0 to 3.7 mA: flat in about 2.5 to 3 days. Link not reset. | Fixed in firmware; simulated, not yet run on a card |
+| 2 | Mic and NFC tag always powered | Datasheet estimate | About 0.2 mA: flat in about 6.5 weeks | Unmeasured on V0.2; V0.3 switches them from PC1 |
 | 3 | No LED current limiting | Measured current; rail sag unmeasured | 25.5 mA per lit 4-LED bank; MCU possibly out of spec while lit | Open; no resistor wanted |
 | 4 | Copper under the cell's outer edge | Board files | None unless the mask wears through | Latent risk |
 | 5 | Docs and comments describe parts no longer on the board | Repo history | Misleads future work | Not fixed |

@@ -12,15 +12,16 @@
       +0.000  pin PB4: in, input off
       +0.000  pin PB5: in, input off
       +0.000  pin PB1: in, input off
-      +0.000  pin PC0: in, input off
-      +0.000  pin PC1: in, input off
       +0.000  pin PC2: in, input off
       +0.000  pin PC3: in, input off
+      +0.000  pin PC1: out low
+      +2.000  pin PC1: out high
+     +20.000  pin PC0: in, input off
       +0.000  ADC1.CTRLC = 0x13
       +0.000  ADC1.MUXPOS = 0x06
       +0.000  ADC1.CTRLA = 0x03
       +0.000  ADC1.COMMAND = 0x01
-   +1541.512  leds bank0=978.718ms (2101 changes, e8288600)
+   +1541.512  leds bank0=978.718ms (2101 changes, 75e3e426)
       +0.000  pin PB0: in, pull-up
       +0.000  pin PB1: in, pull-up
       +0.000  i2c: on
@@ -41,7 +42,7 @@
       +7.440  i2c write 0x53 [00 41 36]: ok
       +7.440  i2c write 0x53 [00 42 64]: ok
       +6.000  i2c: off
-   +3546.896  leds bank0=541.496ms bank1=379.996ms bank2=279.996ms bank3=180.000ms bank4=575.004ms bank5=542.028ms bank6=455.000ms bank7=454.976ms bank8=454.976ms (55 changes, fa1f2bbc)
+   +3524.896  leds bank0=541.496ms bank1=379.996ms bank2=279.996ms bank3=180.000ms bank4=575.016ms bank5=520.036ms bank6=455.004ms bank7=454.952ms bank8=454.952ms (55 changes, fdb801e2)
       +0.000  i2c: on
       +4.000  eeprom[4] = 0x01
       +4.000  eeprom[6] = 0x47
@@ -60,7 +61,7 @@
       +7.440  i2c write 0x53 [00 41 63]: ok
       +7.440  i2c write 0x53 [00 42 36]: ok
       +6.000  i2c: off
-   +5587.848  leds bank0=1885.012ms bank1=1284.992ms bank2=685.004ms bank3=85.000ms bank4=85.000ms bank5=85.000ms bank6=85.000ms bank7=85.000ms bank8=85.000ms (16 changes, 6b3b5eeb)
+   +5587.848  leds bank0=1885.012ms bank1=1285.004ms bank2=684.988ms bank3=85.000ms bank4=85.000ms bank5=85.000ms bank6=85.000ms bank7=85.000ms bank8=85.000ms (16 changes, f77c09b7)
       +0.000  ADC1.CTRLA = 0x02
    +1005.000  leds bank0=85.000ms bank1=85.000ms bank2=85.000ms bank3=85.000ms bank4=85.000ms bank5=85.000ms bank6=85.000ms bank7=85.000ms bank8=85.000ms (11 changes, 71ab9e0c)
       +0.000  i2c: on
@@ -92,6 +93,7 @@
       +0.000  pin PA5: out, input off
       +0.000  pin PA6: out, input off
       +0.000  pin PA7: out, input off
+      +0.000  pin PC1: out low
       +0.000  sleep power-down: for good, nothing can wake it
       +0.000    PA0 in
       +0.000    PA1 out, input off
@@ -108,7 +110,7 @@
       +0.000    PB4 in, input off
       +0.000    PB5 in, input off
       +0.000    PC0 in, input off
-      +0.000    PC1 in, input off
+      +0.000    PC1 out low
       +0.000    PC2 in, input off
       +0.000    PC3 in, input off
       +0.000    ADC0 off, ADC1 off, PIT off, TWI off

@@ -1,8 +1,8 @@
-// Pin map for business-card-v1 (ATtiny1616 VQFN-20).
-// Production copy of bringup/src/pins.h -- verified against
-// hardware/<revision>/production/netlist.ipc (V0-1 and V0-2 share the
-// same MCU nets). Keep these two in sync until they get hoisted into
-// firmware/lib/.
+// Pin map for the card (ATtiny1616 VQFN-20), V0.2 and V0.3.
+//
+// Checked against the KiCad boards: V0-1 and V0-2 share every MCU net, and
+// V0.3_NFC_IE8T3 adds three (PC1, PC2, PC3; see below). No longer a copy of
+// production-nfc's pins.h, which is frozen and knows only V0.2.
 
 #pragma once
 
@@ -23,9 +23,10 @@
 //   Bank 7  PB2  D21, D22        (Q9)   bad luck -- fire ORANGE
 //   Bank 8  PB3  D23, D24        (Q10)  bad luck -- fire RED
 //
-// Individual-LED addressing is not possible: all 24 anodes go through
-// individual current-limit resistors to VCC, so an LED is lit whenever
-// its bank's MOSFET is on.
+// Individual-LED addressing is not possible: all 24 anodes sit on VCC, so
+// an LED is lit whenever its bank's MOSFET is on. There are no current-limit
+// resistors on any revision since May 2026; a lit 4-LED bank draws about
+// 25 mA, limited only by the cell (docs/power-drain.md, Issue 3).
 constexpr uint8_t LED_BANK_PINS[NUM_BANKS] = {
     PIN_PA1, PIN_PA2, PIN_PA3, PIN_PA4, PIN_PA5,
     PIN_PA6, PIN_PA7, PIN_PB2, PIN_PB3,
@@ -58,20 +59,37 @@ constexpr uint8_t FORTUNE_COUNT     = 4;
 #define MIC_ADC          ADC1
 #define MIC_ADC_MUXPOS   ADC_MUXPOS_AIN6_gc
 
-// I2C bus to ST25DV04K NFC tag (default TWI pins).
+// I2C bus to the NFC tag (default TWI pins): ST25DV04K on V0.2,
+// ST25DV04KC on V0.3. Same addresses, same user memory.
 //   PB0 = SCL
 //   PB1 = SDA
-// Production firmware does NOT initialize I2C -- the tag is RF-powered
-// for tap-to-URL, independent of the MCU. Listed here for completeness.
+// No pull-up resistors on either board; ndef.cpp uses the MCU's own.
 #define ST25DV_I2C_ADDR_USER   0x53
 #define ST25DV_I2C_ADDR_SYSTEM 0x57
 
-// Pins broken out from the MCU but not wired to anything on the PCB.
-// Disable their input buffers to keep sleep leakage down.
+// ── Pins that differ between board revisions ───────────────────────────
+//
+// One binary runs on both boards, so each of these is driven the way V0.3
+// needs and is harmless on V0.2, where the pin reaches nothing.
+//
+//          V0.2            V0.3 (hardware/V0.3_NFC_IE8T3)
+//   PC1    no connect      power for the mic and the tag, through R1 (470 ohm)
+//   PC2    no connect      the tag's GPO: open drain, pulses low when a phone arrives
+//   PC3    no connect      SW1, a bare copper touch pad (PTC X9/Y9, ADC1 AIN9)
+//
+// PC1 is driven by power.cpp. PC2 and PC3 are inputs nothing listens to
+// yet -- a tap and a touch have no meaning in the show so far -- and are
+// parked with the unused pins below until something does.
+#define POWER_RAIL_PIN   PIN_PC1
+#define TAG_GPO_PIN      PIN_PC2
+#define TOUCH_PAD_PIN    PIN_PC3
+
+// Pins nothing reads. Their input buffers are disabled to keep sleep
+// leakage down: a floating input buffer can draw microamps on its own.
 //   PB4 -- /LED10 net stub: out of MCU but nothing on the other end
 //   PB5 -- no connect
-//   PC1, PC2, PC3 -- no connect
+//   PC2, PC3 -- see above
 constexpr uint8_t UNUSED_PINS[] = {
-    PIN_PB4, PIN_PB5, PIN_PC1, PIN_PC2, PIN_PC3,
+    PIN_PB4, PIN_PB5, TAG_GPO_PIN, TOUCH_PAD_PIN,
 };
 constexpr uint8_t NUM_UNUSED_PINS = sizeof(UNUSED_PINS) / sizeof(UNUSED_PINS[0]);

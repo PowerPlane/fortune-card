@@ -12,54 +12,85 @@
       +0.000  pin PB4: in, input off
       +0.000  pin PB5: in, input off
       +0.000  pin PB1: in, input off
-      +0.000  pin PC0: in, input off
-      +0.000  pin PC1: in, input off
       +0.000  pin PC2: in, input off
       +0.000  pin PC3: in, input off
+      +0.000  pin PC1: out low
+      +2.000  pin PC1: out high
+      +0.000  board: rail on, mic and tag powered
+     +20.000  pin PC0: in, input off
       +0.000  ADC1.CTRLC = 0x13
       +0.000  ADC1.MUXPOS = 0x06
       +0.000  ADC1.CTRLA = 0x03
       +0.000  ADC1.COMMAND = 0x01
-   +1541.512  leds bank0=978.718ms (2101 changes, e8288600)
+   +1541.512  leds bank0=978.718ms (2101 changes, 75e3e426)
       +0.000  pin PB0: in, pull-up
       +0.000  pin PB1: in, pull-up
       +0.000  i2c: on
       +0.000  i2c: clock 25000 Hz
-      +0.360  i2c write 0x53 [00 23 30]: no answer, tag has no power
-     +12.360  i2c write 0x53 [00 23 30]: no answer, tag has no power
-     +12.360  i2c write 0x53 [00 23 30]: no answer, tag has no power
-     +12.360  i2c write 0x53 [00 23 30]: no answer, tag has no power
-     +12.360  i2c write 0x53 [00 32 30]: no answer, tag has no power
-     +12.360  i2c write 0x53 [00 32 30]: no answer, tag has no power
-     +12.360  i2c write 0x53 [00 32 30]: no answer, tag has no power
-     +12.360  i2c write 0x53 [00 32 30]: no answer, tag has no power
-     +12.000  i2c: off
-   +4760.276  leds bank0=528.496ms bank1=379.996ms bank2=279.996ms bank3=180.000ms bank4=734.964ms bank5=735.040ms bank6=734.992ms bank7=735.012ms bank8=735.012ms (64 changes, 65610926)
+      +1.440  i2c write 0x53 [00 23 30]: ok
+      +7.440  i2c write 0x53 [00 32 30]: ok
+      +7.440  i2c write 0x53 [00 33 30]: ok
+      +7.440  i2c write 0x53 [00 34 30]: ok
+      +7.440  i2c write 0x53 [00 35 30]: ok
+      +7.440  i2c write 0x53 [00 39 64]: ok
+      +7.440  i2c write 0x53 [00 3a 61]: ok
+      +7.440  i2c write 0x53 [00 3b 61]: ok
+      +7.440  i2c write 0x53 [00 3c 39]: ok
+      +7.440  i2c write 0x53 [00 3d 30]: ok
+      +7.440  i2c write 0x53 [00 3e 65]: ok
+      +7.440  i2c write 0x53 [00 3f 63]: ok
+      +7.440  i2c write 0x53 [00 40 32]: ok
+      +7.440  i2c write 0x53 [00 41 36]: ok
+      +7.440  i2c write 0x53 [00 42 64]: ok
+      +6.000  i2c: off
+   +4760.556  leds bank0=541.496ms bank1=379.996ms bank2=279.996ms bank3=180.000ms bank4=735.012ms bank5=734.968ms bank6=735.008ms bank7=735.016ms bank8=735.016ms (64 changes, 8eae54df)
       +0.000  ADC1.CTRLA = 0x02
       +0.000  i2c: on
-      +0.360  i2c write 0x53 [00 23 33]: no answer, tag has no power
-     +12.360  i2c write 0x53 [00 23 33]: no answer, tag has no power
-     +12.360  i2c write 0x53 [00 23 33]: no answer, tag has no power
-     +12.360  i2c write 0x53 [00 23 33]: no answer, tag has no power
-     +12.000  i2c: off
-  +14700.732  leds bank6=8263.456ms (27614 changes, 2ed8d643)
-      +0.000  i2c: on
-      +0.360  i2c write 0x53 [00 23 30]: no answer, tag has no power
-     +12.360  i2c write 0x53 [00 23 30]: no answer, tag has no power
-     +12.360  i2c write 0x53 [00 23 30]: no answer, tag has no power
-     +12.360  i2c write 0x53 [00 23 30]: no answer, tag has no power
-     +12.000  i2c: off
+      +1.440  i2c write 0x53 [00 23 33]: ok
+      +6.000  i2c: off
+  +14700.732  leds bank6=8263.456ms (27614 changes, c95d3652)
       +0.000  RTC.PITCTRLA = 0x71
       +0.000  RTC.PITINTCTRL = 0x01
-   +1000.000  sleep power-down: woke on the PIT x1, 1000.000 ms asleep
+ +300000.000  sleep power-down: woke on the PIT x300, 300000.000 ms asleep
       +0.000  RTC.PITINTCTRL = 0x00
-      +0.000  RTC.PITCTRLA = 0x00
       +0.000  i2c: on
-      +0.360  i2c write 0x53 [00 23 30]: no answer, tag has no power
-     +12.360  i2c write 0x53 [00 23 30]: no answer, tag has no power
-     +12.360  i2c write 0x53 [00 23 30]: no answer, tag has no power
-     +12.360  i2c write 0x53 [00 23 30]: no answer, tag has no power
-     +12.000  i2c: off
-      +0.000  hung: awake, waiting on RTC.STATUS forever
-      +0.000  tag url: ducky.davidyang.work/?d=2&c=34A8G844&g=0005&t=b60a58d62c
+      +1.440  i2c write 0x53 [00 23 30]: ok
+      +6.000  i2c: off
+      +0.000  ADC0.CTRLA = 0x00
+      +0.000  pin PB0: in, input off
+      +0.000  pin PB2: out, input off
+      +0.000  pin PB3: out, input off
+      +0.000  pin PB1: in, input off
+      +0.000  pin PA1: out, input off
+      +0.000  pin PA2: out, input off
+      +0.000  pin PA3: out, input off
+      +0.000  pin PA4: out, input off
+      +0.000  pin PA5: out, input off
+      +0.000  pin PA6: out, input off
+      +0.000  pin PA7: out, input off
+      +0.000  pin PC1: out low
+      +0.000  board: rail off
+      +0.000  RTC.PITCTRLA = 0x00
+      +0.000  sleep power-down: for good, nothing can wake it
+      +0.000    PA0 in
+      +0.000    PA1 out, input off
+      +0.000    PA2 out, input off
+      +0.000    PA3 out, input off
+      +0.000    PA4 out, input off
+      +0.000    PA5 out, input off
+      +0.000    PA6 out, input off
+      +0.000    PA7 out, input off
+      +0.000    PB0 in, input off
+      +0.000    PB1 in, input off
+      +0.000    PB2 out, input off
+      +0.000    PB3 out, input off
+      +0.000    PB4 in, input off
+      +0.000    PB5 in, input off
+      +0.000    PC0 in, input off
+      +0.000    PC1 out low
+      +0.000    PC2 in, input off
+      +0.000    PC3 in, input off
+      +0.000    ADC0 off, ADC1 off, PIT off, TWI off
+      +0.000  asleep for good
+      +0.000  tag url: ducky.davidyang.work/?d=0&c=34A8G844&g=0000&t=daa90ec26d
       +0.000  eeprom: 50 44 01 00 05 00 13 00
