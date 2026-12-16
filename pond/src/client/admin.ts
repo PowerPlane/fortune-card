@@ -20,7 +20,7 @@
  * summary; the rare and dangerous things unfold behind a tap.
  */
 
-import { button, el, field, screen , copyText} from "./dom.js";
+import { button, el, field, screen , copyText} from "./ui/dom.js";
 
 interface AdminDuck {
   id: string;

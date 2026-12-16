@@ -7,8 +7,8 @@
  * person pressed "Release my duck" until they gave up.
  */
 
-import { ApiError } from "./api.js";
-import type { StringKey } from "./strings.js";
+import { ApiError } from "../core/api.js";
+import type { StringKey } from "../ui/strings.js";
 
 export interface ReleasedDuck {
   id: string;

@@ -16,11 +16,51 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const workerDir = join(__dirname, "..", "src", "worker");
 const readRaw = (f: string) => readFileSync(join(workerDir, f), "utf8");
+
+/**
+ * The router, wherever it lives.
+ *
+ * It used to be one file. It is now `index.ts` (headers, the visitor
+ * cookie, the walk over the route groups) plus one file per group under
+ * `routes/`. The folder is read rather than listed, so a route group added
+ * later is held to the same rules without anybody remembering this test.
+ */
+const ROUTER: readonly string[] = [
+  "index.ts",
+  ...readdirSync(join(workerDir, "routes"))
+    .filter((f) => f.endsWith(".ts"))
+    .sort()
+    .map((f) => `routes/${f}`),
+];
+
+/**
+ * Every module in the worker, folders included.
+ *
+ * The two SQL rules below used to run over a list of file names, and a
+ * list goes out of date the day a file is added: `scope.ts` runs on every
+ * request and was on neither. So the folder is walked, and the exceptions
+ * are the things that get named.
+ */
+function walk(dir: string, prefix = ""): string[] {
+  return readdirSync(join(workerDir, dir), { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory()
+      ? walk(join(dir, e.name), `${prefix}${e.name}/`)
+      : e.name.endsWith(".ts") ? [`${prefix}${e.name}`] : [],
+  );
+}
+const WORKER: readonly string[] = walk("").sort();
+
+/**
+ * The pondkeeper's module, behind its own password. It is the one place a
+ * contact is read, which is what the admin page is for, and it has its own
+ * rule in `types.ts` and below: none of it may reach `PublicDuck`.
+ */
+const ADMIN = "admin.ts";
 
 /**
  * A module's source, with SQL comments closed up.
@@ -69,26 +109,18 @@ describe("contacts are structurally isolated", () => {
   });
 
   it("only one module may write to contacts, and it is neither the read nor the router", () => {
-    const writers = [
-      "index.ts",
-      "ducks.ts",
-      "release.ts",
-      "contact.ts",
-      "social.ts",
-      "session.ts",
-      "pages.ts",
-    ].filter((f) => /INSERT\s+INTO\s+contacts/i.test(read(f)));
+    expect(WORKER, "the walk found the router").toEqual(expect.arrayContaining([...ROUTER]));
+    const writers = WORKER.filter((f) => /INSERT\s+INTO\s+contacts/i.test(read(f)));
     expect(writers).toEqual(["release.ts"]);
   });
 
   it("nothing reads a contact back out", () => {
-    // Writing one is a feature. Reading one is Phase 4, behind a password,
-    // in a module that does not exist yet — so today the correct number of
-    // SELECTs against this table anywhere in the worker is zero.
-    for (const f of [
-      "index.ts", "ducks.ts", "release.ts", "contact.ts",
-      "social.ts", "session.ts", "pages.ts",
-    ]) {
+    // Writing one is a feature. Reading one is the pondkeeper's, behind a
+    // password, in `admin.ts`. Everywhere else in the worker the correct
+    // number of reads against this table is zero.
+    expect(WORKER).toContain(ADMIN);
+    expect(WORKER).toContain("scope.ts");
+    for (const f of WORKER.filter((w) => w !== ADMIN)) {
       /*
        * `FROM contacts` stands in for "a read", and it is a good proxy in
        * every statement but one: withdrawal DELETEs FROM contacts and
@@ -102,6 +134,8 @@ describe("contacts are structurally isolated", () => {
        */
       const reads = read(f).replace(/DELETE\s+FROM\s+contacts\b/gi, "");
       expect(reads, `${f} reads a contact back out`).not.toMatch(/\bFROM\s+contacts\b/i);
+      // A JOIN reads the table just as well, and is how the admin does it.
+      expect(reads, `${f} joins a contact in`).not.toMatch(/\bJOIN\s+contacts\b/i);
     }
   });
 
@@ -148,11 +182,24 @@ describe("contacts are structurally isolated", () => {
      * leave their number", which is a smaller leak than the value itself
      * and still one nobody agreed to.
      */
-    const src = read("index.ts");
-    const block = src.slice(src.indexOf('/contact"'));
-    const upToNextRoute = block.slice(0, block.indexOf("── the owner's own duck"));
+    // The contact route sits with the other `/api/duck/` routes.
+    const src = read("routes/ducks.ts");
+    const start = src.indexOf('/contact"');
+    expect(start, "the contact route is in routes/ducks.ts").toBeGreaterThan(-1);
+    const block = src.slice(start);
+    const end = block.indexOf("── the owner's own duck");
+    expect(end, "the contact route ends where the owner's duck begins").toBeGreaterThan(-1);
+    const upToNextRoute = block.slice(0, end);
     expect(upToNextRoute).toMatch(/req\.method\s*!==\s*"DELETE"/);
     expect(upToNextRoute).not.toMatch(/"GET"/);
+    // And nothing else routes this path, so there is no second door: not
+    // in another file, and not above or below this block in the same one.
+    const others = ROUTER.filter((f) => f !== "routes/ducks.ts" && read(f).includes('/contact"'));
+    expect(others).toEqual([]);
+    const outside = (src.slice(0, start) + block.slice(end)).replace(/\/\/.*$/gm, "");
+    expect(outside, "routes/ducks.ts names the contact path outside its one block")
+      // `../contact.js` is the module being imported, not a path being served.
+      .not.toMatch(/\/contact(?!\.js)\b/);
   });
 
   it("a SQL comment cannot smuggle a read past the guard", () => {

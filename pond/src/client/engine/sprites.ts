@@ -16,7 +16,7 @@
  */
 
 import { STICKERS } from "./stickers.js";
-import type { Sticker } from "./types.js";
+import type { Sticker } from "../core/types.js";
 
 export const GRID = 24;
 

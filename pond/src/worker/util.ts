@@ -49,14 +49,15 @@ export function json(data: unknown, init: ResponseInit = {}): Response {
  * pending visitor `set-cookie` on the floor. A 404 is a perfectly good
  * place to be handed a page that then leaks an edit key in a Referer.
  *
- * Optional so the signature stays convenient, but every caller in the
- * router passes them.
+ * Required, not optional. It was optional "so the signature stays
+ * convenient", and four call sites took the convenience. Now the type
+ * checker asks.
  */
-export function badRequest(message: string, headers?: Headers): Response {
+export function badRequest(message: string, headers: Headers): Response {
   return json({ error: message }, { status: 400, headers });
 }
 
-export function notFound(headers?: Headers): Response {
+export function notFound(headers: Headers): Response {
   return json({ error: "not found" }, { status: 404, headers });
 }
 

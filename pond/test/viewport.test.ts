@@ -12,7 +12,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { watchSize } from "../src/client/viewport.js";
+import { watchSize } from "../src/client/engine/viewport.js";
 
 /**
  * jsdom has no ResizeObserver and no visualViewport. Both are stubbed so the
@@ -133,7 +133,7 @@ describe("reduce motion", () => {
 
   const fresh = async () => {
     vi.resetModules();
-    return (await import("../src/client/viewport.js")).prefersReducedMotion;
+    return (await import("../src/client/engine/viewport.js")).prefersReducedMotion;
   };
 
   it("reports what the query says", async () => {

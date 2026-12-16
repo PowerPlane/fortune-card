@@ -95,7 +95,9 @@ pond/
                 not decoration — read them before changing a table.
   src/worker/   The server. Every page is a function; there is deliberately
                 no public/index.html (HOSTING.md explains why).
-  src/client/   The pond, the studio, the admin. Canvas sprites and rendering.
+  src/client/   The pond, the studio, the admin, in four layers:
+                core/ (no DOM), engine/ (the canvas), ui/ (DOM pieces and
+                copy), flows/ (screens). pond/README.md has the full map.
   public/       Served straight to the world by the CDN. Anything dropped in
                 here is published, so bench pages live in tools/ instead.
   test/         The suite. The contact-isolation ones are load-bearing.

@@ -15,7 +15,7 @@
  * wording is one edit and the review of the copy is one read.
  */
 
-import { copyText } from "../client/dom.js";
+import { copyText } from "../client/ui/dom.js";
 import { ATTINY1616 } from "./target.js";
 import { sha256Hex, shortDigest } from "./digest.js";
 import { explain } from "./explain.js";

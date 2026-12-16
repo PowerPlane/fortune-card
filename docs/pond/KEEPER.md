@@ -303,8 +303,8 @@ Both confirm before acting. Neither deletes a duck; nothing here can.
 | `/d/<slug>` | a duck someone shared | that duck's public page |
 | `/e/<key>` | your private link | your duck's settings · **+ card settings row if you keep it** |
 
-The tap URL is stripped from the address bar on arrival (`main.ts:1616`)
-whenever `t` is present, so the serial and signature never sit in history
+The tap URL is stripped from the address bar on arrival (`main` in
+`src/client/main.ts`) whenever `t` is present, so the serial and signature never sit in history
 or a screenshot. That already happens today.
 
 ### Edges
@@ -339,7 +339,7 @@ or a screenshot. That already happens today.
 ## 6. The change that makes this safe
 
 **This is load-bearing and must ship with it.** In `mintFromQuery`
-(`src/worker/index.ts:125`):
+(`src/worker/index.ts`):
 
 ```ts
 await ensureCard(env, safeToken(url.searchParams.get("c"), 12), …);
@@ -377,7 +377,7 @@ patched. There is no such thing as a real tap without a signature.
 
 **And one line is not the whole of it.** `pondPage` reads the serial a
 second time, straight from the query string, and hands it to
-`keeperLanguage` (`src/worker/pages.ts:53`) — without `safeToken`, let
+`keeperLanguage` (`src/worker/pages.ts`) — without `safeToken`, let
 alone a signature. Typing a serial somebody once saw still picks the
 language the page renders in. That is a small thing on its own; it is the
 same pattern, and it is in the same function that mints the session, so it

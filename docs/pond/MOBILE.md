@@ -93,7 +93,7 @@ iOS reclaims backgrounded Safari tabs under memory pressure, silently. If
 someone is picking a hat and switches apps to answer a message, they can
 come back to a fresh page load.
 
-- Every studio change writes a draft to `localStorage` (`api.ts`).
+- Every studio change writes a draft to `localStorage` (`core/api.ts`).
 - The draft is restored for an hour.
 - Nothing is cleared until the server confirms the release.
 

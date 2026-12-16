@@ -21,7 +21,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { button, el, field, screen, sheet } from "../src/client/dom.js";
+import { button, el, field, screen, sheet } from "../src/client/ui/dom.js";
 
 describe("field()", () => {
   it("does not call onInput while it is being built", () => {

@@ -24,10 +24,8 @@ import {
   easeInOutCubic,
   nearestCell,
   project,
-  worldSide,
-  wrap,
-  wrapDelta,
-} from "../src/client/camera.js";
+} from "../src/client/engine/camera.js";
+import { worldSide, wrap, wrapDelta } from "../src/client/engine/world.js";
 
 describe("zoom is an integer, always", () => {
   it("only ever renders at a legal cell size", () => {
@@ -401,7 +399,7 @@ describe("a camera that has been asked not to move", () => {
     vi.stubGlobal("matchMedia", () => ({
       matches: reduce, addEventListener: () => {}, removeEventListener: () => {},
     }));
-    const { PondCamera: Fresh } = await import("../src/client/camera.js");
+    const { PondCamera: Fresh } = await import("../src/client/engine/camera.js");
     return new Fresh({ x: 1000, y: 1000, cell: 4 }, 8000);
   }
 

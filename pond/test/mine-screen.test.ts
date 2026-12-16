@@ -10,9 +10,9 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { recallEditKey, rememberEditKey } from "../src/client/api.js";
-import { mineScreen } from "../src/client/mine.js";
-import { setLang, t } from "../src/client/strings.js";
+import { recallEditKey, rememberEditKey } from "../src/client/core/api.js";
+import { mineScreen } from "../src/client/flows/mine.js";
+import { setLang, t } from "../src/client/ui/strings.js";
 
 const KEY = "a".repeat(32);
 

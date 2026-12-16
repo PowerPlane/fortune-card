@@ -26,7 +26,11 @@ export interface Poller {
   stop(): void;
 }
 
-export function startPoller(run: () => void, everyMs: number, doc: Document = document): Poller {
+/**
+ * `doc` is whose visibility to watch. It is handed in, not assumed: this
+ * file is in core, and core does not reach for the page.
+ */
+export function startPoller(run: () => void, everyMs: number, doc: Document): Poller {
   let paused = false;
   /** A tick fell while hidden, so the pond on screen is known to be stale. */
   let missed = false;

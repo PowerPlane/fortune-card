@@ -10,7 +10,7 @@
  *     reads as a hand.
  */
 
-import { decodePaint } from "./codec.js";
+import { decodePaint } from "../core/codec.js";
 import {
   BEAK_COLOUR,
   BURNING_TINT,
@@ -24,7 +24,7 @@ import {
   TINTS,
   flameMask,
 } from "./sprites.js";
-import type { Sticker } from "./types.js";
+import type { Sticker } from "../core/types.js";
 import { prefersReducedMotion } from "./viewport.js";
 import { STICKERS, STICKER_PALETTE } from "./stickers.js";
 

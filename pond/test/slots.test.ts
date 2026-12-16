@@ -15,9 +15,9 @@
 import { describe, expect, it } from "vitest";
 import {
   DUCKS, FORTUNES, STICKER_GRAB_SLACK, slotOnDuck, stickerAt,
-} from "../src/client/sprites.js";
-import { SLOT_ORIGIN, STICKERS, type SlotName } from "../src/client/stickers.js";
-import { surpriseStickers } from "../src/client/studio.js";
+} from "../src/client/engine/sprites.js";
+import { SLOT_ORIGIN, STICKERS, type SlotName } from "../src/client/engine/stickers.js";
+import { surpriseStickers } from "../src/client/flows/studio.js";
 
 const SLOTS = Object.keys(SLOT_ORIGIN) as SlotName[];
 

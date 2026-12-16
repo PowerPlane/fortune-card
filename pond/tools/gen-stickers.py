@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate src/client/stickers.ts from the authored sticker data.
+"""Generate src/client/engine/stickers.ts from the authored sticker data.
 
 Sticker art is authored as plain ASCII pixel rows so it stays diffable and
 hand-editable. This turns it into a typed module the client imports.
@@ -121,9 +121,9 @@ def main() -> None:
     out.append("export const MAX_STICKERS = 6;")
     out.append("")
 
-    dest = pathlib.Path(__file__).resolve().parent.parent / "src" / "client" / "stickers.ts"
+    dest = pathlib.Path(__file__).resolve().parent.parent / "src" / "client" / "engine" / "stickers.ts"
     dest.write_text("\n".join(out))
-    print(f"wrote {dest.relative_to(dest.parent.parent.parent)} — {len(STICKERS)} stickers")
+    print(f"wrote {dest.relative_to(dest.parent.parent.parent.parent)} — {len(STICKERS)} stickers")
 
 
 if __name__ == "__main__":

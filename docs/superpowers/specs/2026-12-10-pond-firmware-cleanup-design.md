@@ -97,6 +97,39 @@ The pond world is a wrapping torus today (`camera.ts`: `wrap`, `wrapDelta`).
 Land needs an edge, so "world shape" becomes its own module in Phase 2 and
 drawing becomes an ordered layer list: water, scenery, ripples, ducks, effects.
 
+### Pond web, as built in Phase 2
+
+Client (`pond/src/client/`). A file may import its own layer or one below,
+never one above; `pond/test/layers.test.ts` fails the build otherwise.
+
+| Layer | Folder | Holds |
+| --- | --- | --- |
+| Flows | `flows/` | pond screen, arrival, pond bar, release, studio, my duck, keeper |
+| UI | `ui/` | overlay, sheets, duck card, notices, say bubbles, whistle, zoom buttons, duck list, all copy |
+| Engine | `engine/` | world shape, camera, pond view, duck placement, sprites, particles, gestures |
+| Core | `core/` | types, API client, codecs, polling. No DOM. |
+
+`main.ts` and `admin.ts` sit above all four and only start things.
+
+Server (`pond/src/worker/`). `index.ts` adds the security headers and the
+visitor cookie, then tries each route group in order: `routes/pond.ts`,
+`ducks.ts`, `social.ts`, `keeper.ts`, `admin.ts`. Each is handed one
+`RouteContext`, which carries the `PondScope`. There is one scope today,
+`public`, and `listPond` requires it.
+
+Two things differ from the sketch above, on purpose:
+
+- The draw list is water, shadows, ducks, effects. Ripples are dithered
+  into the water's own buffer, so they are part of the water layer and not
+  one of their own. Scenery goes between water and shadows and has no
+  entry until there is something to draw.
+- World shape is `engine/world.ts` (`wrap`, `wrapDelta`, `worldSide`,
+  `duckSpread`). It still describes a torus. A shore is a second shape
+  behind the same four functions, not a rewrite of the camera.
+
+The gate was `npm run screens`: 33 pictures, identical to `main` after
+every step.
+
 ## Phases
 
 | Phase | What | Changes behaviour? |

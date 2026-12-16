@@ -13,7 +13,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { SPLASH_DOUSE, SPLASH_LAND, SPLASH_TAP } from "../src/client/pond-view.js";
+import { SPLASH_DOUSE, SPLASH_LAND, SPLASH_TAP } from "../src/client/engine/pond-view.js";
 
 /** The one place the radius is derived — kept in step with pond-view.ts. */
 const radius = (amplitude: number): number => 14 + amplitude * 7;

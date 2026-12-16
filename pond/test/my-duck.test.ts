@@ -10,8 +10,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   forgetEditKey, quietFor, recallEditKey, rememberEditKey, rememberQuiet,
-} from "../src/client/api.js";
-import { adoptLinkKey, checkKey, resolveSavedKey, within } from "../src/client/my-duck.js";
+} from "../src/client/core/api.js";
+import { adoptLinkKey, checkKey, resolveSavedKey, within } from "../src/client/core/my-duck.js";
 
 const LIVE = "a".repeat(32);
 const DEAD = "b".repeat(32);

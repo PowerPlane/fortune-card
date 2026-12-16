@@ -9,8 +9,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { reportSheet } from "../src/client/report-sheet.js";
-import { setLang, t } from "../src/client/strings.js";
+import { reportSheet } from "../src/client/ui/report-sheet.js";
+import { setLang, t } from "../src/client/ui/strings.js";
 
 const settle = async (): Promise<void> => {
   await new Promise((r) => setTimeout(r, 0));

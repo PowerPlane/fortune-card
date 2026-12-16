@@ -307,6 +307,30 @@ async function capture(name) {
       await context.close();
     }
 
+    // ── the chrome on the water: the whistle and the zoom ─────────────────
+    {
+      const { context, page } = await pinned(browser);
+      await page.goto(`${BASE}/`);
+      await settle(page);
+      await press(page, ".p-count");
+      await settle(page, 500);
+      await shot(page, "30-whistle-list");
+
+      // The first keeper in the list. Only the chrome is pictured: the
+      // ducks it calls are still swimming into their ring.
+      await press(page, ".p-grow:nth-child(2)");
+      await settle(page, 500);
+      await shot(page, "31-whistle-called", { only: ".p-hud" });
+      await shot(page, "32-whistle-pill", { only: ".p-whistle" });
+      await press(page, ".p-whistle-x");
+      await settle(page, 2000);
+
+      await press(page, '.p-icon-btn[aria-label="Zoom in"]');
+      await settle(page, 1500);
+      await shot(page, "33-zoomed-in");
+      await context.close();
+    }
+
     // ── a coin: arrival to release ────────────────────────────────────────
     {
       const { context, page } = await pinned(browser);

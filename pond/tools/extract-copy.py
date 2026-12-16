@@ -16,7 +16,7 @@ the deck. That is the same one-belief-two-copies bug this codebase keeps
 having, in documentation form -- and a copy deck is exactly the document
 that must not have it, because its whole job is to be the place you check.
 
-So it reads `src/client/strings.ts`, which is what the product speaks from.
+So it reads `src/client/ui/strings.ts`, which is what the product speaks from.
 Two things get better for free:
 
   * BOTH LANGUAGES, side by side. Only the string table has the Traditional
@@ -31,7 +31,7 @@ import pathlib
 import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-SRC = ROOT / "pond" / "src" / "client" / "strings.ts"
+SRC = ROOT / "pond" / "src" / "client" / "ui" / "strings.ts"
 OUT = ROOT / "docs" / "pond" / "COPY.md"
 
 # `"key": "value",` with an optional trailing `// Kind` comment. Values may
@@ -110,7 +110,7 @@ def main() -> None:
     w("Every word the product says, in both languages.")
     w("")
     w("**Generated, not hand-written.** Change a string in")
-    w("`pond/src/client/strings.ts`, run `python3 pond/tools/extract-copy.py`,")
+    w("`pond/src/client/ui/strings.ts`, run `python3 pond/tools/extract-copy.py`,")
     w("and it shows up here. Editing this file by hand only makes it wrong.")
     w("")
     w(f"{len(english)} strings.")

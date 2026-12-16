@@ -13,14 +13,14 @@
  * moderation surface, for a feature the tag already provides.
  */
 
-import { ApiError, api, recallEditKey } from "./api.js";
+import { ApiError, api, recallEditKey } from "../core/api.js";
 import {
   button, el, field, nav as navStrip, screen, sheet as makeSheet, spacer,
   view as fullView,
-} from "./dom.js";
-import { lang, t } from "./strings.js";
-import { GRID, decodePaint } from "./codec.js";
-import { drawDuck } from "./render.js";
+} from "../ui/dom.js";
+import { lang, t } from "../ui/strings.js";
+import { GRID, decodePaint } from "../core/codec.js";
+import { drawDuck } from "../engine/render.js";
 
 /** Sprite pixels per side for the linked duck's thumbnail. */
 const LINKED_CELL = 3;
@@ -694,28 +694,12 @@ export type ClaimResult =
    */
   | { kind: "none" };
 
-export async function claimFromUrl(url: URL): Promise<boolean> {
-  const card = url.searchParams.get("c");
-  const g = url.searchParams.get("g");
-  const token = url.searchParams.get("t");
-  // Not worth a round trip: a card at counter 0 is not making a claim.
-  if (!isClaimUrl(url) || !card || !g || !token) return false;
-  const counter = parseInt(g, 16);
-
-  try {
-    const res = await api.claim(card, counter, token, recallEditKey());
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
-
 /**
- * The same tap, with the third answer kept.
+ * A tap that claims a card, with all three answers kept.
  *
- * `claimFromUrl` collapses everything to a boolean, which was fine while
- * there were two outcomes. There are three now: a card can already be
- * kept, and that is a question rather than a failure.
+ * This used to be a boolean, which was fine while there were two
+ * outcomes. There are three now: a card can already be kept, and that is
+ * a question rather than a failure.
  */
 export async function resolveClaim(url: URL, confirm = false): Promise<ClaimResult> {
   const card = url.searchParams.get("c");

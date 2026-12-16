@@ -18,7 +18,7 @@
  * author's, in whatever language they wrote them.
  */
 
-import { FORTUNES } from "./sprites.js";
+import { FORTUNES } from "../engine/sprites.js";
 
 export type Lang = "en" | "zh-Hant";
 

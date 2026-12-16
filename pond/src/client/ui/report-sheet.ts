@@ -7,7 +7,7 @@
  * quickly. Reporting twice is the same report and says so.
  */
 
-import { ApiError, api, type ReportReason } from "./api.js";
+import { ApiError, api, type ReportReason } from "../core/api.js";
 import { button, el, field } from "./dom.js";
 import { t } from "./strings.js";
 

@@ -5,7 +5,7 @@
 // nothing builds at deploy time. Run `npm run build:client` after
 // changing anything under src/client/ or src/flasher/.
 
-// src/client/dom.ts
+// src/client/ui/dom.ts
 async function copyText(text) {
   try {
     if (!navigator.clipboard?.writeText) return false;
