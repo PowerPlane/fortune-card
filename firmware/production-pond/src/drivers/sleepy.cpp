@@ -70,9 +70,9 @@ void sleep_timed_seconds(sleep_seconds_t seconds) {
 
     pit_start_once();
 
-    // The PIT free-runs between calls, so a call after the first starts
-    // somewhere inside a second and can come back up to 1 s early. Nothing
-    // here is timed tighter than that.
+    // The PIT free-runs between calls, so a call starts somewhere inside a
+    // second and can come back up to 1 s early. Count on no better from the
+    // first call either. Nothing here is timed tighter than that.
     cli();
     s_pit_ticks_remaining = seconds;
     RTC.PITINTFLAGS = RTC_PI_bm;  // a tick from while we were masked is stale

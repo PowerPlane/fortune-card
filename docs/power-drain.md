@@ -93,7 +93,7 @@ RTC.PITINTCTRL = 0;
 RTC.PITCTRLA   = 0;   // stops the PIT on the way out
 ```
 
-**Hypothesis for the mechanism.** The RTC itself is never enabled (millis runs on TCB0), so the PIT runs with the RTC disabled.
+**Hypothesis for the mechanism.** The RTC itself is never enabled (millis runs on another timer, TCD0; see the second explanation below), so the PIT runs with the RTC disabled.
 
 - **Microchip erratum 2.6.2,** "Disabling the RTC Stops the PIT," applies to ATtiny1614/1616/1617 silicon Rev. A and Rev. B (DS80000886C). Writing `PITEN` to 0 stops the RTC, and the workaround is to never disable either one while the other is in use.
 - **megaTinyCore's errata notes** (`megaavr/extras/Errata.md`, RTC section) describe this sequence on 0/1-series parts: PIT enabled with the RTC disabled, then a `while (RTC.STATUS)` that never returns because `RTC_CNTBUSY` stays at 1.
@@ -106,6 +106,13 @@ That would leave the second call spinning in its first line, CPU awake with the 
 - **Interrupts keeping the CPU awake:** in power-down, no enabled interrupt besides the PIT can keep waking it.
 - **The plain `production` variant:** it calls the routine only once per boot, so it should not show this at all.
 
+**A second explanation the measurements cannot rule out** (added 2026-12-16, raised by a Codex review of the fix).
+
+- **What is established.** `firmware/platformio.ini` asks for millis on TCB0 with `board_build.millis_timer`, but that is not a key PlatformIO's platform reads. Its ATtiny1616 board file puts `-DMILLIS_USE_TIMERD0` on every compile line, and in the built firmware the millis interrupt is TCD0's (vector 15). So `millis()`, `micros()` and `delay()` run on TCD0 in every firmware here, and always have.
+- **What megaTinyCore does with it.** It clocks TCD0 straight from the 20 MHz oscillator, not from the 10 MHz the CPU runs at (`timers.h`: "run from the unprescaled clock"), and `micros()` waits on a TCD0 status bit with no time-out (`wiring.c`: `while (!(TCD0.STATUS & TCD_CMDRDY_bm))`).
+- **The claim.** That this clock is faster than Microchip allows at a coin cell's voltage, so the wait could stall on real silicon: the same symptom, a CPU awake with the LEDs off. The limit was not found in the datasheet, so this is unconfirmed. Against it: this is megaTinyCore's default for the part, and it does not explain why only the fortunes that sleep twice were affected, which the PIT explanation does.
+- **How the bench tells them apart.** With the sleep fix flashed, great luck either falls to 0.0 mA when the hold ends, and the PIT explanation was right, or it still reads 3 to 4 mA, and this is the next place to look. Moving millis to TCB0 would then be a one-line change to `board_build.extra_flags`. It has not been made: it changes the time base of every firmware, including the two frozen ones.
+
 **Impact.** About 3 to 3.7 mA until the cell is flat, roughly 2.5 to 3 days. The live-URL window never ends, so the fortune digit (and in `production-pond`, an armed claim) is never reset on the tag.
 
 **Fix.** Commits `005a1c0` (`production-pond`) and `2ff3da7` (`production-nfc`, kept separate because `platformio.ini` calls that variant frozen).
@@ -113,7 +120,7 @@ That would leave the second call spinning in its first line, CPU awake with the 
 - **PIT handling:** started once and left counting, following Microchip's workaround. Nothing waits on `RTC.STATUS`.
 - **Interrupt masking:** each call only unmasks the PIT interrupt, clearing any stale flag first, and masks it again on exit.
 - **Stopping the PIT:** happens only in `sleep_forever()`, where nothing needs it again.
-- **Side effect:** a second or later call can return up to 1 s early, because the PIT free-runs between calls.
+- **Side effect:** a call can return up to 1 s early, because the PIT free-runs between calls. Treat every timed sleep as good to the second, not better.
 
 **Not yet verified on hardware.** The fix was syntax-checked with `avr-g++ -fsyntax-only` against megaTinyCore's ATtiny1616 headers. There was no full PlatformIO build, because PlatformIO's registry was unreachable from the environment where it was written.
 
@@ -223,6 +230,8 @@ Nominal CR2032 capacity is about 220 mAh. Real capacity under 25 mA pulses is lo
 - [ATtiny1614/1616/1617 datasheet, DS40002204A](https://ww1.microchip.com/downloads/aemDocuments/documents/MCU08/ProductDocuments/DataSheets/ATtiny1614-16-17-DataSheet-DS40002204A.pdf)
 - [ATtiny1614/1616/1617 silicon errata, DS80000886C](https://ww1.microchip.com/downloads/en/DeviceDoc/ATtiny1614-16-17-SilConErrataClarif-DS80000886C.pdf)
 - [megaTinyCore errata notes](https://github.com/SpenceKonde/megaTinyCore/blob/master/megaavr/extras/Errata.md)
+- [megaTinyCore 2.6.10, `timers.h`](https://github.com/SpenceKonde/megaTinyCore/blob/2.6.10/megaavr/cores/megatinycore/timers.h) and [`wiring.c`](https://github.com/SpenceKonde/megaTinyCore/blob/2.6.10/megaavr/cores/megatinycore/wiring.c): how TCD0 is clocked and read for millis
+- [PlatformIO's ATtiny1616 board file](https://github.com/platformio/platform-atmelmegaavr/blob/v1.10.0/boards/ATtiny1616.json): where `MILLIS_USE_TIMERD0` comes from
 - [ST25DV04K/16K/64K datasheet, DS10925 Rev 9 (SparkFun copy)](https://cdn.sparkfun.com/assets/8/7/4/5/3/en.DM00167716.pdf)
 - [ST25DV04K errata, ES0616](https://www.st.com/resource/en/errata_sheet/es0616-st25dv04k-st25dv16k-and-st25dv64k-device-limitations-stmicroelectronics.pdf) (not read)
 - [ST25DVxxKC errata, ES0617](https://www.st.com/resource/en/errata_sheet/es0617-st25dv04kc-st25dv16kc-and-st25dv64kc-device-limitations-stmicroelectronics.pdf) (seen through search results only)

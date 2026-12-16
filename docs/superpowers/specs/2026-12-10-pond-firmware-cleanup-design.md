@@ -173,6 +173,18 @@ computer and run from coin-in to final sleep on a model of each board. The
 move into layers left all 26 recorded runs byte for byte identical. The
 sleep fix and the V0.3 rail changed them, and those diffs were read.
 
+After that, the branch was reviewed (Codex, read-only) and four things
+changed. The bring-up sketch lights its results one LED group at a time,
+keeps the tag's bus pulled high in the powered tap test, and in the touch
+test checks the microphone survives and shows which way the reading moved.
+The simulator gained a probe that drives the sleep driver directly, because
+the test for a stale timer tick had never produced one. The pond firmware
+now retires a claim that a busy boot could not (its own commit, one new
+recorded run). And two older findings were written down without being
+changed: the millis timer is TCD0, not the TCB0 `platformio.ini` asks for
+(`docs/power-drain.md`), and the frozen `production-nfc` sleep can run one
+second long.
+
 Not done by this phase, and still true: nothing here has run on a card.
 
 ## Phases

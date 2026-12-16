@@ -325,8 +325,11 @@ void setup() {
     // possibly the previous visitor's -- so skip the wait and clear it now
     // rather than spending 300 s advertising someone else's luck.
     if (patched || armed) {
-        // RTC-PIT wakes the CPU after NDEF_EXPIRY_SECONDS; the timed sleep
-        // draws single-digit uA.
+        // RTC-PIT wakes the CPU after NDEF_EXPIRY_SECONDS. The CPU itself
+        // draws single-digit uA in this sleep. The card draws more: the mic
+        // and the tag keep their power through it (the rail on V0.3, the
+        // battery on V0.2), because the tag is written once more when it
+        // ends. Estimated at about 0.2 mA; nobody has measured it.
         //
         // An armed card waits too even if the digit did not take: the claim
         // is the thing somebody is standing there waiting to tap, and five

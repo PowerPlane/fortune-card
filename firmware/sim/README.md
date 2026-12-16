@@ -7,7 +7,7 @@ sketch.
 
 ```bash
 cd firmware/sim
-make test          # build, then check every rule and every golden trace (about 25 s)
+make test          # build, then check every rule and every golden trace (about 20 s)
 make record        # rewrite golden/*.trace from what the firmware does now
 ./build/pond/pond-f2 --board v03 --blow 3300:3600   # one run, trace on stdout
 ./build/v03/v03-f0 --board v03 --eeprom 255=3 --tap 3000   # bring-up test 3, a phone at 3 s
