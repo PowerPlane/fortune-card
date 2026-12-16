@@ -157,6 +157,17 @@ constexpr uint8_t RAIL_DISCHARGE_MS = 2;
 // test for the rail measures the real figure.
 constexpr uint8_t RAIL_SETTLE_MS = 20;
 
+// ---- Tap and touch (V0.3; see triggers/tap.h and triggers/touch.h) -------
+// Nothing in the show uses either yet. Both figures are first guesses.
+//
+// After the pull-up goes on, before a falling edge on the tag's GPO line is
+// believed. The line is a few picofarads behind about 35 kilohm: under a
+// microsecond to rise, so this is generous.
+constexpr uint8_t TAP_PULLUP_SETTLE_US = 50;
+// How long the touch pad is driven high before it is read. A pad this size
+// fills in nanoseconds through a pin driver.
+constexpr uint8_t TOUCH_CHARGE_US = 20;
+
 // -- RNG ------------------------------------------------------------------
 // Number of ADC samples folded into the initial seed at boot.
 constexpr uint8_t RNG_SEED_SAMPLES = 64;

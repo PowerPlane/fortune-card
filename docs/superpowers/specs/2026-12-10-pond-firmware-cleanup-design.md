@@ -130,6 +130,51 @@ Two things differ from the sketch above, on purpose:
 The gate was `npm run screens`: 33 pictures, identical to `main` after
 every step.
 
+### Card firmware, as built in Phase 3
+
+`firmware/production-pond/src/`. A folder includes only from folders below
+it; `Layers` in `firmware/sim/test_sim.py` reads every `#include` and fails
+otherwise.
+
+| Layer | Folder | Holds |
+| --- | --- | --- |
+| Show | `show/` | walk, lottery, reveals, flame |
+| Triggers | `triggers/` | blow; tap (PC2) and touch (PC3), built and called by nothing |
+| Card | `card/` | the card's record and key, the claim URL |
+| Drivers | `drivers/` | LEDs, PWM, mic, tag, sleep, random |
+| Board | `board/` | pins, and the power rail that V0.3 adds |
+
+`main.cpp` sits on top and decides what happens when. `config.h` and
+`fortune.h` are vocabulary for every layer.
+
+Three things differ from the sketch above, on purpose:
+
+- There is a `card/` layer, beside `triggers/`. Detecting four breaths is
+  an input; what goes on the tag when a card is claimed is the card's
+  identity. They were one file. Neither may include the other, so what a
+  gesture means is decided in `main.cpp` and nowhere else.
+- "Coin" is not a trigger. The coin is power: its arrival is `setup()`.
+- Board revisions are not two sets of files. One binary runs on both, so
+  `board/` drives each pin the way V0.3 needs and that is harmless on V0.2,
+  where the pin reaches nothing.
+
+The slots, as they stand:
+
+- **Tap (PC2):** `tap_arm()`, `tap_seen()`, and `sleep_prepare()` +
+  `sleep_until()` to wake from deep sleep on one. Not written: reading or
+  setting the tag's GPO configuration.
+- **Touch (PC3):** `touch_read_raw()` only, by charge sharing through the
+  mic's ADC. No threshold, because the pad has not been measured.
+- Whether either works on a real board is what `firmware/bringup-v03`
+  is for: five tests on the card's LEDs, one hex.
+
+The gate was `firmware/sim`: the firmware's own sources compiled for a
+computer and run from coin-in to final sleep on a model of each board. The
+move into layers left all 26 recorded runs byte for byte identical. The
+sleep fix and the V0.3 rail changed them, and those diffs were read.
+
+Not done by this phase, and still true: nothing here has run on a card.
+
 ## Phases
 
 | Phase | What | Changes behaviour? |

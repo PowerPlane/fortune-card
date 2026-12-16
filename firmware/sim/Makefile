@@ -1,8 +1,9 @@
 # Build the card simulator: the firmware's own sources, compiled for this
 # computer against the pretend chip in include/, linked with sim.cpp.
 #
-#   make            build build/pond/pond-f0 .. f3 (one per forced fortune), and
-#                   build/nfc/nfc-f0 from the frozen production-nfc sources
+#   make            build build/pond/pond-f0 .. f3 (one per forced fortune),
+#                   build/nfc/nfc-f0 from the frozen production-nfc sources, and
+#                   build/v03/v03-f0, the V0.3 bring-up sketch
 #   make test       build, then run the tests (python3, standard library only)
 #   make record     rewrite golden/*.trace from what the firmware does now
 #   make clean
@@ -17,6 +18,11 @@
 FIRMWARE := ..
 NAME     ?= pond
 SRC      ?= $(FIRMWARE)/production-pond/src
+# ONLY: build just these folders and files of SRC. EXTRA: a second folder of
+# sources laid over them. Together they are how a sketch that borrows the
+# pond firmware's lower layers is built (see `v03` below).
+ONLY     ?=
+EXTRA    ?=
 LIB      := $(FIRMWARE)/lib/card-identity
 BUILD    := build/$(NAME)
 STAGE    := $(BUILD)/src
@@ -31,12 +37,14 @@ INCLUDES := -Iinclude -I$(STAGE) -I$(LIB)
 FORTUNES ?= 0 1 2 3
 BINARIES := $(foreach f,$(FORTUNES),$(BUILD)/$(NAME)-f$(f))
 
-SOURCES  := $(shell find $(SRC) -name '*.cpp' -o -name '*.h' | sort)
-STAGED   := $(patsubst $(SRC)/%,%,$(filter %.cpp,$(SOURCES)))
+PICKED   := $(if $(ONLY),$(addprefix $(SRC)/,$(ONLY)),$(SRC))
+SOURCES  := $(shell find $(PICKED) $(EXTRA) \( -name '*.cpp' -o -name '*.h' \) ! -name 'secrets.h' | sort)
+STAGED   := $(patsubst $(SRC)/%,%,$(filter $(SRC)/%.cpp,$(SOURCES))) \
+            $(if $(EXTRA),$(patsubst $(EXTRA)/%,%,$(filter $(EXTRA)/%.cpp,$(SOURCES))))
 LIB_OBJS := $(BUILD)/lib/card_identity.o $(BUILD)/lib/ndef_record.o
 
-.PHONY: all binaries nfc test record clean
-all: binaries nfc
+.PHONY: all binaries nfc v03 test record clean
+all: binaries nfc v03
 binaries: $(BINARIES)
 
 # production-nfc is frozen, but it shares the timed sleep, so its copy of
@@ -45,13 +53,22 @@ nfc:
 	$(MAKE) binaries NAME=nfc SRC=$(FIRMWARE)/production-nfc/src FORTUNES=0 \
 		DEFINES="-DINSERT_COIN_PRODUCTION -DINSERT_COIN_NFC -DF_CPU=10000000L"
 
+# The V0.3 bring-up sketch: its own main.cpp on the pond firmware's board,
+# drivers and triggers. No card key is involved at all.
+v03:
+	$(MAKE) binaries NAME=v03 FORTUNES=0 EXTRA=$(FIRMWARE)/bringup-v03/src \
+		ONLY="board drivers triggers config.h fortune.h" \
+		DEFINES="-DINSERT_COIN_BRINGUP_V03 -DF_CPU=10000000L"
+
 # One stamp for the whole copy, so a removed or renamed source cannot
 # leave a stale file behind in the build.
 $(BUILD)/stage.stamp: $(SOURCES)
 	rm -rf $(STAGE)
 	mkdir -p $(STAGE)
-	cd $(SRC) && find . \( -name '*.cpp' -o -name '*.h' \) ! -name 'secrets.h' \
+	cd $(SRC) && find $(if $(ONLY),$(ONLY),.) \( -name '*.cpp' -o -name '*.h' \) ! -name 'secrets.h' \
 		-exec sh -c 'mkdir -p "$$0/$$(dirname "$$1")" && cp "$$1" "$$0/$$1"' "$(abspath $(STAGE))" {} \;
+	$(if $(EXTRA),cd $(EXTRA) && find . \( -name '*.cpp' -o -name '*.h' \) ! -name 'secrets.h' \
+		-exec sh -c 'mkdir -p "$$0/$$(dirname "$$1")" && cp "$$1" "$$0/$$1"' "$(abspath $(STAGE))" {} \;)
 	test ! -e $(STAGE)/secrets.h
 	touch $@
 

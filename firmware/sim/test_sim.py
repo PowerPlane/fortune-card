@@ -110,6 +110,17 @@ class Trace:
     def leaks(self):
         return [e.text.strip() for e in self.find(r"^  leak: ")]
 
+    def lit(self, after_ms=0, before_ms=None):
+        """bank -> milliseconds lit, from the `leds` lines in a stretch of
+        the run. A line reports the light since the line before it."""
+        total = {}
+        for e in self.find(r"^leds "):
+            if e.ms <= after_ms or (before_ms is not None and e.ms > before_ms):
+                continue
+            for bank, ms in re.findall(r"bank(\d)=(\d+\.\d+)ms", e.text):
+                total[int(bank)] = total.get(int(bank), 0.0) + float(ms)
+        return total
+
     def golden(self):
         return "".join("%12s  %s\n" % (e.delta, e.text) for e in self.events)
 
@@ -136,13 +147,15 @@ def _quietly(kwargs):
 
 def setUpModule():
     warm([dict(board=b, **SCENARIOS[n]) for b in BOARDS for n in SCENARIOS])
+    warm([dict(board="v03", firmware="v03", fortune=0, eeprom=[(255, n)],
+               extra=["--limit-ms", "120000"]) for n in range(1, 6)])
 
 
 def simulate(board, fortune=UNCERTAIN, virgin=False, counter=None, tag_digit=None,
              blows=(), rf_busy=(), taps=(), erratum=True, extra=(), fresh=False,
-             firmware="pond"):
+             firmware="pond", eeprom=(), touch=()):
     key = (firmware, board, fortune, virgin, counter, tag_digit, tuple(blows), tuple(rf_busy),
-           tuple(taps), erratum, tuple(extra))
+           tuple(taps), erratum, tuple(extra), tuple(eeprom), tuple(touch))
     if key in _cache and not fresh:
         return _cache[key]
     binary = os.path.join(BUILD, firmware, "%s-f%d" % (firmware, fortune))
@@ -163,6 +176,10 @@ def simulate(board, fortune=UNCERTAIN, virgin=False, counter=None, tag_digit=Non
         args += ["--rf-busy", "%d:%d" % (a, b)]
     for t in taps:
         args += ["--tap", str(t)]
+    for address, value in eeprom:
+        args += ["--eeprom", "%d=%d" % (address, value)]
+    for a, b in touch:
+        args += ["--touch", "%d:%d" % (a, b)]
     args += list(extra)
     done = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           universal_newlines=True, timeout=300)
@@ -460,6 +477,238 @@ class BoardV03(unittest.TestCase):
         for name in sorted(SCENARIOS):
             with self.subTest(scenario=name):
                 self.assertEqual(essence(scenario("v02", name)), essence(scenario("v03", name)))
+
+
+class TapAndTouchMeanNothingYet(unittest.TestCase):
+    """V0.3 wires the tag's GPO to PC2 and a touch pad to PC3. The code that
+    reads them exists (triggers/tap, triggers/touch) and the show does not
+    listen to either."""
+
+    def test_a_phone_arriving_during_the_show_changes_nothing(self):
+        for name in ("uncertain", "great", "claim"):
+            with self.subTest(scenario=name):
+                quiet = scenario("v03", name)
+                tapped = simulate("v03", taps=[1000, 4000, 9000, 20000], **SCENARIOS[name])
+                self.assertEqual(quiet.golden(), tapped.golden())
+
+    def test_a_finger_on_the_pad_during_the_show_changes_nothing(self):
+        quiet = scenario("v03", "uncertain")
+        touched = simulate("v03", touch=[(1000, 30000)], **SCENARIOS["uncertain"])
+        self.assertEqual(quiet.golden(), touched.golden())
+
+
+STEP = 255          # the EEPROM byte that remembers which bring-up test is next
+RAIL, TAG, TAP, TAP_POWERED, TOUCH = 1, 2, 3, 4, 5
+ALL_NINE = set(range(9))
+
+
+def bringup(test, board="v03", extra=(), **kw):
+    # Every test is over inside 70 s. A sketch that never sleeps is cut off
+    # at two minutes rather than run for the simulator's two hours.
+    return simulate(board, firmware="v03", fortune=0, eeprom=[(STEP, test)],
+                    extra=list(extra) + ["--limit-ms", "120000"], **kw)
+
+
+class BringUpV03(unittest.TestCase):
+    """firmware/bringup-v03: five checks of what V0.3 adds, answered on the
+    card's own LEDs because nothing else is attached to it on a bench. One
+    hex; each time the coin goes in it runs the next test."""
+
+    def announced(self, t):
+        """(blinks, when the step was saved) from the start of a run."""
+        saved = t.first(r"^eeprom\[255\] = ")
+        blink = [e for e in t.find(r"^leds ") if e.us <= saved.us]
+        self.assertEqual(1, len(blink), t.tail(40))
+        m = re.match(r"^leds bank0=(\d+)\.\d+ms \((\d+) changes", blink[0].text)
+        self.assertTrue(m, "only ducky frame 1 should blink: " + blink[0].text)
+        self.assertEqual(int(m.group(1)) // 200 * 2, int(m.group(2)))
+        return int(m.group(1)) // 200, saved
+
+    def test_it_blinks_the_number_of_the_test_it_is_about_to_run(self):
+        for test in (RAIL, TAG, TAP, TAP_POWERED, TOUCH):
+            with self.subTest(test=test):
+                blinks, _ = self.announced(bringup(test))
+                self.assertEqual(test, blinks)
+
+    def test_the_next_coin_gets_the_next_test_and_the_last_wraps_round(self):
+        for test, then in ((RAIL, TAG), (TAG, TAP), (TAP, TAP_POWERED),
+                           (TAP_POWERED, TOUCH), (TOUCH, RAIL)):
+            with self.subTest(test=test):
+                _, saved = self.announced(bringup(test))
+                self.assertEqual("eeprom[255] = 0x%02x" % then, saved.text)
+
+    def test_a_card_never_stepped_before_starts_at_the_first_test(self):
+        for stored in (0xFF, 0x00, 0x06, 0x80):
+            with self.subTest(stored=stored):
+                blinks, saved = self.announced(bringup(stored))
+                self.assertEqual(RAIL, blinks)
+                self.assertEqual("eeprom[255] = 0x02", saved.text)
+
+    def test_a_coin_that_bounces_going_in_does_not_skip_a_test(self):
+        # A cell sliding into its holder makes and breaks contact. The step
+        # is saved only once the card has been up for a full second.
+        for test in (RAIL, TOUCH):
+            with self.subTest(test=test):
+                _, saved = self.announced(bringup(test))
+                self.assertGreaterEqual(saved.us, 1_000_000)
+
+    def test_it_never_writes_where_the_pond_firmware_keeps_the_card(self):
+        for test in (RAIL, TAG, TAP, TAP_POWERED, TOUCH):
+            with self.subTest(test=test):
+                t = bringup(test)
+                self.assertEqual(1, len(t.find(r"^eeprom\[")))
+                # Setting the address to read from is a two-byte write.
+                self.assertEqual([], t.find(r"^i2c write 0x5[37] \[.. .. .."))
+
+    # ── 1: the rail and the microphone ──────────────────────────────────
+
+    def rail_result(self, t):
+        """Banks lit once the measuring is over (the mic's ADC is switched
+        off as the result goes up)."""
+        return t.lit(after_ms=t.last(r"^ADC1\.CTRLA = 0x0[02]$").ms)
+
+    def test_rail_shows_how_long_the_mic_takes_to_wake_as_a_bar(self):
+        # One bank for every 2 ms: n banks lit means steady within 2n ms.
+        for startup_ms, banks in ((1, 1), (5, 3), (12, 7), (17, 9)):
+            with self.subTest(startup_ms=startup_ms):
+                t = bringup(RAIL, extra=["--mic-startup-ms", str(startup_ms)])
+                self.assertEqual(set(range(banks)), set(self.rail_result(t)), t.tail(12))
+
+    def test_rail_holds_the_rail_low_first_so_the_mic_starts_from_nothing(self):
+        t = bringup(RAIL)
+        low, high = t.first(r"^pin PC1: out low$"), t.first(r"^pin PC1: out high$")
+        self.assertGreaterEqual(high.us - low.us, 100_000)
+
+    def test_rail_blinks_every_bank_when_the_mic_is_slower_than_the_bar(self):
+        steady = self.rail_result(bringup(RAIL, extra=["--mic-startup-ms", "17"]))
+        for startup_ms in (18, 30, 200):
+            with self.subTest(startup_ms=startup_ms):
+                t = bringup(RAIL, extra=["--mic-startup-ms", str(startup_ms)])
+                blinking = self.rail_result(t)
+                self.assertEqual(ALL_NINE, set(blinking))
+                # Off half the time, where a bar is lit throughout.
+                self.assertLess(blinking[0], 0.6 * steady[0])
+                self.assertGreater(blinking[0], 0.4 * steady[0])
+
+    def test_rail_on_a_v02_board_blinks_fire_red_for_a_mic_the_rail_does_not_switch(self):
+        t = bringup(RAIL, board="v02")
+        self.assertEqual({8}, set(self.rail_result(t)), t.tail(12))
+        self.assertEqual([], t.find(r"^pin PC1: out high$"), "no point raising a rail that is not there")
+
+    def test_rail_ends_asleep_with_the_rail_low(self):
+        for board in BOARDS:
+            with self.subTest(board=board):
+                t = bringup(RAIL, board=board)
+                self.assertEqual("asleep for good", t.ending)
+                self.assertEqual([], t.leaks)
+                self.assertEqual(1, len(t.find(r"^  PC1 out low$")))
+
+    # ── 2: the tag, through power cycles ────────────────────────────────
+
+    def test_tag_lights_a_bank_for_each_of_nine_answers(self):
+        t = bringup(TAG)
+        self.assertEqual(9, len(t.find(r"^i2c read 0x53 .*: ok")), t.tail(40))
+        self.assertEqual(ALL_NINE, set(t.lit(after_ms=t.last(r"^i2c ").ms)))
+
+    def test_tag_takes_the_power_away_and_brings_it_back_between_answers(self):
+        t = bringup(TAG)
+        ons, offs = t.find(r"^board: rail on"), t.find(r"^board: rail off$")
+        self.assertEqual(9, len(ons))
+        self.assertEqual(9, len(offs))          # eight between answers, one to sleep
+        for off, on in zip(offs, ons[1:]):
+            self.assertGreaterEqual(on.us - off.us, 50_000, "long enough to really discharge")
+        self.assertEqual([], t.find(r"tag has no power|tag still booting|^error: "))
+
+    def test_tag_never_leaves_the_bus_pull_ups_feeding_an_unpowered_tag(self):
+        t = bringup(TAG)
+        for off in t.find(r"^board: rail off$"):
+            before = [e for e in t.events if e.us <= off.us]
+            pb0 = [e for e in before if e.text.startswith("pin PB0: ")][-1]
+            self.assertEqual("pin PB0: in, input off", pb0.text)
+
+    def test_tag_blinks_fire_red_when_nothing_answers(self):
+        t = bringup(TAG, extra=["--tag-absent"])
+        self.assertEqual({8}, set(t.lit(after_ms=t.last(r"^i2c ").ms)), t.tail(12))
+
+    def test_tag_ends_asleep(self):
+        t = bringup(TAG)
+        self.assertEqual("asleep for good", t.ending)
+        self.assertEqual([], t.leaks)
+
+    # ── 3 and 4: a phone arriving wakes the card ────────────────────────
+
+    def test_tap_sleeps_in_the_dark_until_a_phone_arrives(self):
+        t = bringup(TAP)
+        _, saved = self.announced(t)
+        self.assertEqual({}, t.lit(after_ms=saved.ms))
+        self.assertEqual("asleep, waiting for a phone", t.ending)
+        self.assertEqual(1, len(t.find(r"^  PC2 in, pull-up, wakes on falling$")))
+
+    def test_tap_waits_with_the_tag_unpowered(self):
+        t = bringup(TAP)
+        self.assertEqual(1, len(t.find(r"^  PC1 out low$")))
+        self.assertEqual([], t.leaks)
+        self.assertEqual([], t.find(r"^RTC\."), "no timer: the phone is the only thing that wakes it")
+
+    def test_tap_lights_one_more_bank_for_every_phone(self):
+        t = bringup(TAP, taps=[3000, 6000, 9000])
+        arrivals = t.find(r"^board: phone arrived")
+        self.assertEqual(3, len(arrivals))
+        for n, arrival in enumerate(arrivals, start=1):
+            shown = t.lit(after_ms=arrival.ms, before_ms=arrival.ms + 2900)
+            self.assertEqual(set(range(n)), set(shown), "after phone %d" % n)
+        self.assertEqual("asleep, waiting for a phone", t.ending)
+
+    def test_tap_counts_a_phone_once_however_long_it_stays(self):
+        # A phone held on the card pulses the line again as it reads.
+        t = bringup(TAP, taps=[3000, 3200, 3900, 6000])
+        self.assertEqual({0, 1}, set(t.lit(after_ms=6000)))
+
+    def test_tap_is_deaf_on_a_board_without_the_wire(self):
+        t = bringup(TAP, board="v02", taps=[3000])
+        _, saved = self.announced(t)
+        self.assertEqual({}, t.lit(after_ms=saved.ms))
+
+    def test_tap_powered_is_the_same_test_with_the_tag_left_on(self):
+        t = bringup(TAP_POWERED, taps=[3000])
+        self.assertEqual({0}, set(t.lit(after_ms=3000)))
+        self.assertEqual(1, len(t.find(r"^  PC1 out high$")))
+        self.assertEqual("board: rail on, mic and tag powered", t.last(r"^board: rail o").text)
+        # Which is the cost this test is there to weigh against test 3.
+        self.assertEqual(["leak: mic and tag still powered, about 0.2 mA"], t.leaks)
+
+    # ── 5: the touch pad ────────────────────────────────────────────────
+
+    def test_touch_shows_a_finger_as_a_bar_and_nothing_as_one_faint_bank(self):
+        t = bringup(TOUCH, touch=[(6000, 8000)])
+        self.assertEqual({0}, set(t.lit(after_ms=4500, before_ms=5900)))
+        self.assertGreaterEqual(len(t.lit(after_ms=6300, before_ms=7900)), 4)
+        self.assertEqual({0}, set(t.lit(after_ms=8400, before_ms=11000)))
+
+    def test_touch_charges_the_pad_before_every_reading(self):
+        t = bringup(TOUCH)
+        self.assertEqual([], t.find(r"^error: "), "a reading taken from a pad nobody charged")
+        self.assertGreater(len(t.find(r"^pin PC3: out high")), 100)
+
+    def test_touch_hands_the_adc_back_to_the_microphone_every_time(self):
+        t = bringup(TOUCH)
+        borrowed = t.find(r"^ADC1\.MUXPOS = 0x09$")
+        returned = t.find(r"^ADC1\.MUXPOS = 0x06$")
+        self.assertGreater(len(borrowed), 100)
+        self.assertEqual(len(borrowed) + 1, len(returned))  # +1: mic_init
+        self.assertEqual("ADC1.MUXPOS = 0x06", t.last(r"^ADC1\.MUXPOS").text)
+        # ... and set it running again, as the microphone had it.
+        self.assertEqual(len(returned), len(t.find(r"^ADC1\.CTRLA = 0x03$")))
+        at = t.events.index
+        self.assertGreater(at(t.last(r"^ADC1\.COMMAND = 0x01$")), at(t.last(r"^ADC1\.CTRLA = 0x03$")))
+
+    def test_touch_stops_after_a_minute_and_parks_the_pad(self):
+        t = bringup(TOUCH)
+        self.assertEqual("asleep for good", t.ending)
+        self.assertEqual([], t.leaks)
+        self.assertEqual(1, len(t.find(r"^  PC3 in, input off$")))
+        self.assertGreater(t.events[-1].ms, 60_000)
+        self.assertLess(t.events[-1].ms, 70_000)
 
 
 class Layers(unittest.TestCase):

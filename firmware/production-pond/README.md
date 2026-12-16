@@ -12,7 +12,7 @@ when.
 | Folder | Holds | May include |
 | --- | --- | --- |
 | `show/` | the walk, the lottery, the reveals, the flame | everything below |
-| `triggers/` | things a person does to the card: blowing | `drivers/`, `board/` |
+| `triggers/` | things a person does to the card: blowing, and (V0.3, unused so far) a phone tap and a touch | `drivers/`, `board/` |
 | `card/` | who this card is: its record, its key, its claim URL | `drivers/`, `board/` |
 | `drivers/` | one chip or peripheral each: LEDs, PWM, mic, tag, sleep, random | `board/` |
 | `board/` | the pins, and the power rail that differs between board revisions | nothing |
@@ -28,9 +28,23 @@ when.
 These rules are tests, not a convention: `Layers` in `../sim/test_sim.py`
 reads every `#include` line and fails on the first one that breaks them.
 
+## Tap and touch: built, and connected to nothing
+
+V0.3 wires the tag's GPO line to PC2 and a copper pad to PC3. Both have a
+trigger, and the show calls neither, because what they should do has not been
+decided. A test holds that: a phone or a finger during the show changes
+nothing (`TapAndTouchMeanNothingYet`).
+
+| To use | Call | Notes |
+| --- | --- | --- |
+| A phone arriving | `tap_arm()`, then ask `tap_seen()` | Can wake the card from deep sleep: `sleep_prepare(); tap_arm(); sleep_until(tap_seen);`. Waking switches nothing back on, so bring up what you need afterwards. |
+| A finger on the pad | `touch_read_raw()` | A number, not a yes or no. Experimental; pick a threshold after bring-up test 5 has shown what a finger is worth. |
+
+Neither has been run on a card. `../bringup-v03` is the sketch that does.
+
 ## Adding something
 
-- **A new input** (a tap, a touch, a button): a pair of files in `triggers/`
+- **A new input** (a button, a second pad): a pair of files in `triggers/`
   that answers "did it happen", and one line in `main.cpp` that says what it
   starts. Nothing in `show/` or `card/` changes.
 - **A new board revision:** `board/pins.h` and `board/power.cpp`. If the

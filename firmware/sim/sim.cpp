@@ -78,6 +78,8 @@ struct Options {
     std::vector<Span> blows;    // somebody blowing on the microphone
     std::vector<Span> rf_busy;  // a phone on the antenna: the tag NACKs I2C
     std::vector<int64_t> taps;  // a phone arriving: one pulse on the GPO line
+    std::vector<Span> touches;  // a finger on the touch pad (V0.3 only)
+    std::vector<std::pair<int, int>> eeprom;  // bytes already in EEPROM at the coin
     int64_t mic_startup_us = 5000;
     int64_t limit_us = 2LL * 3600 * 1000 * 1000;
 } opt;
@@ -90,6 +92,12 @@ constexpr int64_t TAG_BOOT_US = 1000;      // ST25DV: 0.6 ms after VCC, rounded 
 constexpr int64_t TAG_WRITE_US = 5000;     // ST25DV: 5 ms per I2C write cycle
 constexpr int64_t EEPROM_WRITE_US = 4000;  // ATtiny1616 EEPROM byte
 constexpr int64_t GPO_PULSE_US = 300;
+// The touch pad, read by sharing charge with the ADC's sampling capacitor.
+// These three numbers are INVENTED: nobody has measured the pad. The model
+// checks the order the firmware does things in, not what a finger is worth.
+constexpr int TOUCH_IDLE = 300;
+constexpr int TOUCH_FINGER = 220;
+constexpr int TOUCH_NO_PAD = 120;          // V0.2: the bare pin
 constexpr int MIC_BIAS = 560;              // "somewhat above mid-rail"
 constexpr int MIC_BLOW_AMPLITUDE = 350;
 constexpr int64_t MIC_BLOW_PERIOD_US = 2500;
@@ -290,6 +298,11 @@ uint16_t tag_pointer = 0;
 uint8_t eeprom[256];
 size_t next_tap = 0;
 
+// Touch pad: what the firmware has done to get a reading ready.
+bool pad_charged = false;      // PC3 was driven high since the last reading
+bool sample_cap_empty = false; // the ADC last converted ground
+uint32_t touch_samples = 0;
+
 bool wire_begun = false;
 uint32_t wire_hz = 100000;
 uint8_t wire_addr = 0;
@@ -330,6 +343,27 @@ int mic_value(int64_t t) {
     }
     if (v < 0) v = 0;
     if (v > 1023) v = 1023;
+    return v;
+}
+
+// PC3 through the ADC. A reading means something only if the pad was
+// charged, then let go, and the sampling capacitor was emptied first; the
+// result is how the charge divides between the two.
+int touch_value(bool cap_was_empty) {
+    const bool out = sim_io.portc.DIR.v & 0x08;
+    if (out) return (sim_io.portc.OUT.v & 0x08) ? 1023 : 0;
+    if (sim_io.portc.PIN3CTRL.v & PORT_PULLUPEN_bm) return 1023;
+    if (!pad_charged || !cap_was_empty) {
+        emit("error: the touch pad was read without %s", !pad_charged
+                 ? "being charged first" : "the sampling capacitor being emptied first");
+        return 20;
+    }
+    pad_charged = false;
+    touch_samples++;
+    uint32_t x = touch_samples * 2246822519u;
+    x ^= x >> 13;
+    int v = (opt.board == Board::V03 ? TOUCH_IDLE : TOUCH_NO_PAD) + (int)(x % 3);
+    if (opt.board == Board::V03 && in_span(opt.touches, now_us)) v += TOUCH_FINGER;
     return v;
 }
 
@@ -416,7 +450,10 @@ void pins_changed(int p) {
         emit("pin P%c%d: %s", 'A' + p, bit, s.c_str());
     }
     update_leds();
-    if (p == 2) update_rail();
+    if (p == 2) {
+        update_rail();
+        if ((sim_io.portc.DIR.v & 0x08) && (sim_io.portc.OUT.v & 0x08)) pad_charged = true;
+    }
 }
 
 // megaTinyCore hands PINnCTRL registers out as bare pointers, and writes
@@ -545,6 +582,10 @@ void snapshot() {
                 emit("  leak: P%c%d feeds a part whose power is off", 'A' + p, bit);
             }
         }
+    }
+    if (tap_sense_armed() && unpowered) {
+        emit("  note: PC2's pull-up holds the GPO line of a tag with no power; "
+             "nobody has measured what that draws");
     }
     if (opt.board == Board::V03) {
         if (rail_high) emit("  leak: mic and tag still powered, about 0.2 mA");
@@ -728,7 +769,11 @@ uint16_t sim::reg16_read(Reg16 *r) {
     for (Adc &a : adcs) {
         if (r != &a.regs->RES) continue;
         const uint8_t mux = a.regs->MUXPOS.v;
-        if (&a == &adcs[1] && mux == ADC_MUXPOS_AIN6_gc) return (uint16_t)mic_value(now_us);
+        if (&a != &adcs[1]) return 0;
+        const bool was_empty = sample_cap_empty;
+        sample_cap_empty = mux == ADC_MUXPOS_GND_gc;
+        if (mux == ADC_MUXPOS_AIN6_gc) return (uint16_t)mic_value(now_us);
+        if (mux == ADC_MUXPOS_AIN9_gc) return (uint16_t)touch_value(was_empty);
         return 0;
     }
     return r->v;
@@ -845,6 +890,11 @@ void sleep_cpu() {
         }
     }
     if (wake_us < 0) {
+        if (iflag && tap_sense_armed()) {
+            emit("sleep power-down: until a phone arrives, and none does");
+            snapshot();
+            finish("asleep, waiting for a phone");
+        }
         emit("sleep power-down: for good, nothing can wake it");
         snapshot();
         finish("asleep for good");
@@ -1025,7 +1075,8 @@ namespace {
                  "sim: cannot use '%s'\n"
                  "usage: sim [--board v02|v03] [--virgin] [--counter N] [--tag-digit C]\n"
                  "           [--no-erratum] [--tag-absent] [--blow FROM:TO]... [--rf-busy FROM:TO]...\n"
-                 "           [--tap AT]... [--mic-startup-ms N] [--limit-ms N]\n"
+                 "           [--tap AT]... [--touch FROM:TO]... [--eeprom ADDRESS=VALUE]...\n"
+                 "           [--mic-startup-ms N] [--limit-ms N]\n"
                  "times are milliseconds since the coin went in\n",
                  bad);
     std::exit(64);
@@ -1060,6 +1111,16 @@ void parse(int argc, char **argv) {
         else if (a == "--blow") opt.blows.push_back(parse_span(value()));
         else if (a == "--rf-busy") opt.rf_busy.push_back(parse_span(value()));
         else if (a == "--tap") opt.taps.push_back(std::atoll(value()) * 1000);
+        else if (a == "--touch") opt.touches.push_back(parse_span(value()));
+        else if (a == "--eeprom") {
+            const char *text = value();
+            char *end = nullptr;
+            const long address = std::strtol(text, &end, 10);
+            if (*end != '=' || address < 0 || address > 255) usage(text);
+            const long byte = std::strtol(end + 1, &end, 10);
+            if (*end != '\0' || byte < 0 || byte > 255) usage(text);
+            opt.eeprom.push_back({(int)address, (int)byte});
+        }
         else if (a == "--mic-startup-ms") opt.mic_startup_us = std::atoll(value()) * 1000;
         else if (a == "--limit-ms") opt.limit_us = std::atoll(value()) * 1000;
         else usage(argv[i]);
@@ -1105,6 +1166,7 @@ void power_on() {
         card_provision_seal(&record);
         std::memcpy(eeprom, &record, sizeof(record));
     }
+    for (const auto &byte : opt.eeprom) eeprom[byte.first] = (uint8_t)byte.second;
 }
 
 }  // namespace

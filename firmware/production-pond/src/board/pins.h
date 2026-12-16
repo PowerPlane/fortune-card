@@ -69,18 +69,29 @@ constexpr uint8_t BANK_FIRE_RED      = 8;
 //   PC2    no connect      the tag's GPO: open drain, pulses low when a phone arrives
 //   PC3    no connect      SW1, a bare copper touch pad (PTC X9/Y9, ADC1 AIN9)
 //
-// PC1 is driven by power.cpp. PC2 and PC3 are inputs nothing listens to
-// yet -- a tap and a touch have no meaning in the show so far -- and are
-// parked with the unused pins below until something does.
-#define POWER_RAIL_PIN   PIN_PC1
-#define TAG_GPO_PIN      PIN_PC2
-#define TOUCH_PAD_PIN    PIN_PC3
+// PC1 is driven by power.cpp. PC2 is read by triggers/tap and PC3 by
+// triggers/touch -- but a tap and a touch have no meaning in the show so
+// far, nothing calls either, and both pins start out parked with the unused
+// pins below. A trigger un-parks its own pin when it is armed.
+#define POWER_RAIL_PIN     PIN_PC1
+
+#define TAG_GPO_PIN        PIN_PC2
+#define TAG_GPO_PORT       PORTC
+#define TAG_GPO_bm         PIN2_bm
+#define TAG_GPO_PINCTRL    PORTC.PIN2CTRL
+
+#define TOUCH_PAD_PIN      PIN_PC3
+#define TOUCH_PAD_PORT     PORTC
+#define TOUCH_PAD_bm       PIN3_bm
+#define TOUCH_PAD_PINCTRL  PORTC.PIN3CTRL
+#define TOUCH_ADC          ADC1                  // the mic's ADC, borrowed
+#define TOUCH_ADC_MUXPOS   ADC_MUXPOS_AIN9_gc
 
 // Pins nothing reads. Their input buffers are disabled to keep sleep
 // leakage down: a floating input buffer can draw microamps on its own.
 //   PB4 -- /LED10 net stub: out of MCU but nothing on the other end
 //   PB5 -- no connect
-//   PC2, PC3 -- see above
+//   PC2, PC3 -- see above; parked until their trigger is armed
 constexpr uint8_t UNUSED_PINS[] = {
     PIN_PB4, PIN_PB5, TAG_GPO_PIN, TOUCH_PAD_PIN,
 };

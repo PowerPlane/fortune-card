@@ -99,6 +99,7 @@ constexpr uint8_t PORT_ISC_LEVEL_gc         = 0x05;
 constexpr uint8_t PORT_ISC_gm               = 0x07;
 constexpr uint8_t PORT_PULLUPEN_bm          = 0x08;
 constexpr uint8_t PORT_INVEN_bm             = 0x80;
+constexpr uint8_t PIN0_bm = 0x01, PIN1_bm = 0x02, PIN2_bm = 0x04, PIN3_bm = 0x08;
 
 // ADC
 constexpr uint8_t ADC_ENABLE_bm        = 0x01;

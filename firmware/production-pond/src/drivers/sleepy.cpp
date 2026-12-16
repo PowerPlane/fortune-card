@@ -103,7 +103,7 @@ void sleep_timed_seconds(sleep_seconds_t seconds) {
     RTC.PITINTCTRL = 0;
 }
 
-[[noreturn]] void sleep_forever() {
+void sleep_prepare() {
     bank_all_off();
     // megaTinyCore's Arduino init() leaves ADC0 enabled for analogRead();
     // its bias current would dominate the < 1 uA sleep target.
@@ -119,6 +119,27 @@ void sleep_timed_seconds(sleep_seconds_t seconds) {
     // stop it: it takes the 32 kHz oscillator down with it (~1 uA).
     RTC.PITINTCTRL = 0;
     RTC.PITCTRLA   = 0;
+}
+
+void sleep_until(bool (*woken)()) {
+    set_sleep_mode(SLEEP_MODE_PWR_DOWN);
+    // The same race-free shape as sleep_timed_seconds(): ask with
+    // interrupts off, and let sei() and sleep_cpu() sit back to back.
+    for (;;) {
+        cli();
+        if (woken()) {
+            sei();
+            return;
+        }
+        sleep_enable();
+        sei();
+        sleep_cpu();
+        sleep_disable();
+    }
+}
+
+[[noreturn]] void sleep_forever() {
+    sleep_prepare();
 
     cli();  // no wake source desired -- stay asleep until coin pull
     set_sleep_mode(SLEEP_MODE_PWR_DOWN);
