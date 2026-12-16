@@ -4,9 +4,10 @@ Five checks of the three things the V0.3_NFC_IE8T3 board adds: the switched
 power rail (PC1), the tag's GPO line (PC2) and the touch pad (PC3). The card
 answers on its own LEDs, so nothing needs attaching and no meter is needed.
 
-None of this has run on a card yet. It has run in the simulator
-(`../sim`, `make test`), which checks the firmware against a model of the
-board, and the model is the thing these tests are here to check.
+It ran on the first V0.3 card on 2026-12-16 and all five passed: see
+[Results](#results-first-card-2026-12-16) at the end. It also runs in the
+simulator (`../sim`, `make test`), which checks the firmware against a model
+of the board.
 
 ## Flash it
 
@@ -45,7 +46,7 @@ long the mic takes to settle.
 
 | You see | It means |
 | --- | --- |
-| A steady bar of n groups | The mic is steady within 2 × n ms of power. The pond firmware waits 20 ms today, as a guess; this is the real figure. |
+| A steady bar of n groups | The mic is steady within 2 × n ms of power. The pond firmware waits 20 ms; this is the real figure. |
 | All nine blinking | 18 ms or slower, which is as far as the bar can count. The 20 ms wait has no margin left, or is too short: it needs raising either way. |
 | Fire red blinking alone | The mic is alive with the rail held low: PC1 does not switch it. A V0.2 board does this. |
 | Fire orange blinking alone | The rail is high and the mic reads nothing: R1, the PC1 joint, or the mic. |
@@ -120,6 +121,49 @@ One line per test is enough: "1: four groups. 2: all nine. 3: dark.
 - test 2 says whether the rail can be trusted to bring the tag back;
 - tests 3 and 4 say whether tap to wake is possible, and what it costs;
 - test 5 says whether the pad is usable without Microchip's library.
+
+## Results, first card, 2026-12-16
+
+One card, one cell, room temperature, read from two phone videos frame by
+frame. The sketch was built from commit 45e413e.
+
+| Test | Seen | So |
+| --- | --- | --- |
+| 1 rail | A steady bar of four | The mic is steady within 8 ms of power. `RAIL_SETTLE_MS` stays at 20. |
+| 2 tag | All nine steady, twice | The tag answered at power-up and after all eight power cycles. |
+| 3 tap, tag unpowered | Five phone approaches, five wakes. Dark for 24 s before the first, and for 40 s on another run while the card was being handled | Tap to wake works with the rail off, so it costs nothing while the card sleeps. No false wakes. |
+| 4 tap, tag powered | Six wakes, none without a phone, coming about twice as fast as in test 3 | Works too, and is not needed. The video cannot separate the field arriving from the field leaving, so "two per phone" is still the datasheet's word. |
+| 5 touch | One to two groups with the card held by its edge. All nine from the front. Four to five from the back. Never fire orange blinking | The reading rises with a finger and the mic keeps running. Details below. |
+
+Three more things the videos showed:
+
+- **A locked Android phone wakes nothing**, in test 3 or 4. That is the
+  phone: Android looks for tags [only while unlocked](https://developer.android.com/develop/connectivity/nfc/nfc).
+  iPhones read with the screen on, [locked or not](https://developer.apple.com/documentation/corenfc/adding-support-for-background-tag-reading);
+  none was tried.
+- **The card restarted while counting, on three coin inserts out of
+  eight.** The first video shows 3, 5 and 5 flashes for tests 2, 3 and 4:
+  one or two flashes, a restart, then the full count. The order of the
+  tests held, which is what saving the step late is for. Whether the cause
+  is the cell bouncing in its holder or the cell dipping as the first LED
+  comes on, a video cannot say. Count the flashes with that in mind.
+- **A full bar never restarted the card.** Scanning one group at a time
+  did its job.
+
+The touch pad, in more detail. The bar adds a group for each 1/64 the
+reading moves from rest and stops at nine:
+
+- from the front the bar was pinned at nine, so the reading rose by at
+  least 8/64 (12.5%). How much more, the bar cannot say;
+- from the back, four to five groups, a rise of 3/64 to 4/64 (about 5 to 6%);
+- a hand held close behind the card also read four to five groups (0:25 in
+  the second video; whether a finger was resting on the back there, the
+  video does not show). Holding the card by its edge read one to two.
+
+So a front touch stands clear of everything else, and a back touch may not
+stand clear of a hand holding the card. Before a threshold is chosen the
+real numbers are needed, which means a version of test 5 that shows the
+reading itself instead of a bar that tops out.
 
 ## Parts
 

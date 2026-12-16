@@ -152,9 +152,10 @@ constexpr uint16_t FIRE_TIMEOUT_FADE_MS = 600;
 // 100 nF behind 470 ohm, a 47 us time constant, so 2 ms is forty of them.
 constexpr uint8_t RAIL_DISCHARGE_MS = 2;
 // Then up, and wait before the ADC or I2C touch anything. The tag boots in
-// 0.6 ms. The microphone's start-up time is not in its datasheet; 20 ms is
-// a guess with room in it, invisible ahead of a 900 ms ramp. The bring-up
-// test for the rail measures the real figure.
+// 0.6 ms. The microphone's start-up time is not in its datasheet. Bring-up
+// test 1 measured it on the first V0.3 card (2026-12-16): steady within
+// 8 ms. One card, one cell, room temperature, so 20 ms keeps its margin,
+// and it is invisible ahead of a 900 ms ramp.
 constexpr uint8_t RAIL_SETTLE_MS = 20;
 
 // ---- Tap and touch (V0.3; see triggers/tap.h and triggers/touch.h) -------

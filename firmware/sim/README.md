@@ -37,7 +37,7 @@ with the pins as the card left them, anything that would still draw current
 
 ## Two jobs
 
-**Proving a tidy-up changed nothing.** `golden/` holds the trace of thirteen
+**Proving a tidy-up changed nothing.** `golden/` holds the trace of fourteen
 situations on each board: every fortune, a first boot, a claim, a phone in the
 way. Moving code between files must leave them identical. When behaviour is
 meant to change, `make record` and read the `git diff` of `golden/`: it lists
@@ -57,7 +57,7 @@ driven high" is a line in `test_sim.py` that fails until the firmware obeys it.
 | LEDs | Folded into `leds` lines. `--led-peak` adds, at the end, the most groups ever lit at the same moment. | No current or cell voltage is modelled |
 | A fault to order | `--adc-stalls-after-touch`: after a touch reading, the microphone's conversions do not start again. | Nobody has seen this; it is there so the bring-up sketch can be shown to report it |
 | Tag | Answers I2C only when powered, booted (1 ms), not mid-write (5 ms), and no phone has it. | [ST25DV04KC datasheet](https://www.st.com/resource/en/datasheet/st25dv04kc.pdf) |
-| Mic | A bias level with a little noise; `--blow` adds a loud stretch. Reads 0 without power, ramps up after power-on. | Start-up time is a guess (5 ms) |
+| Mic | A bias level with a little noise; `--blow` adds a loud stretch. Reads 0 without power, ramps up after power-on. | Start-up time is modelled as 5 ms. The first V0.3 card measured steady within 8 ms (bring-up test 1, 2026-12-16) |
 | Sleep | Power-down ends on a PIT tick or an armed pin edge; with neither, the run ends "asleep for good". | [ATtiny1616 datasheet](https://ww1.microchip.com/downloads/aemDocuments/documents/MCU08/ProductDocuments/DataSheets/ATtiny1614-16-17-DataSheet-DS40002204A.pdf) |
 | RTC fault | Once the PIT runs with the RTC disabled, `RTC.STATUS` reads busy forever. | [megaTinyCore errata notes](https://github.com/SpenceKonde/megaTinyCore/blob/master/megaavr/extras/Errata.md); a hypothesis, see `docs/power-drain.md`. `--no-erratum` turns it off. |
 

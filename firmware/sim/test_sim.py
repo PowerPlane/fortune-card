@@ -384,6 +384,24 @@ class TheClaim(unittest.TestCase):
         self.assertGreaterEqual(len(retries), 6 + 5)
 
 
+class TheCoinGoingIn(unittest.TestCase):
+    """A cell sliding into its holder makes and breaks contact, and the card
+    starts more than once. The bench saw it on video (2026-12-16): on three
+    inserts out of eight the card restarted within its first second."""
+
+    def test_nothing_lasting_is_written_until_the_boot_light_has_finished(self):
+        # A start that is cut short must leave nothing half done, so the tag
+        # and EEPROM are not written while the first duck is still ramping
+        # up. Reads are fine; setting a read address is a two-byte write.
+        for board in BOARDS:
+            for name in sorted(SCENARIOS):
+                with self.subTest(board=board, scenario=name):
+                    t = scenario(board, name)
+                    lasting = t.find(r"^eeprom\[|^i2c write 0x5[37] \[.. .. ..")
+                    self.assertTrue(lasting, "the scenario writes nothing at all")
+                    self.assertGreaterEqual(lasting[0].ms, 1500, lasting[0])
+
+
 class SleepingForGood(unittest.TestCase):
     def test_a_v02_card_goes_to_sleep_with_nothing_left_on(self):
         for name in sorted(SCENARIOS):

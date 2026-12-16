@@ -185,7 +185,14 @@ changed: the millis timer is TCD0, not the TCB0 `platformio.ini` asks for
 (`docs/power-drain.md`), and the frozen `production-nfc` sleep can run one
 second long.
 
-Not done by this phase, and still true: nothing here has run on a card.
+The bring-up sketch then ran on the first V0.3 card (2026-12-16) and all
+five tests passed: the mic is steady within 8 ms of power, the tag comes
+back from every power cycle, a phone wakes the card from power-down with the
+tag unpowered, and the touch pad reading rises with a finger.
+`firmware/bringup-v03/README.md` has the table.
+
+Still not run on a card: the pond firmware itself on V0.3, and the sleep fix
+on any board.
 
 ## Phases
 

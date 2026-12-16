@@ -13,8 +13,7 @@
 // chip's fully asynchronous pins, so that falling edge can wake it from
 // power-down, where no clock runs.
 //
-// What the datasheet says, and nobody has yet seen on this board (bring-up
-// tests 3 and 4 are there to see it):
+// What the datasheet says:
 //   * the tag leaves the factory set to pulse on a field change, about
 //     0.19 ms long. This code does not write the tag's configuration;
 //   * with the tag's own power off, running on the phone's field alone, it
@@ -23,6 +22,16 @@
 //   * with the tag's own power on it pulses when the field leaves as well.
 //     tap_seen() cannot tell the two apart: whoever gives a tap a meaning
 //     on a powered tag gets two per phone.
+//
+// What the bench saw, on the first V0.3 card (2026-12-16, bring-up tests 3
+// and 4; firmware/bringup-v03/README.md has the table):
+//   * with the rail OFF, five phone approaches woke the card five times
+//     from power-down, and nothing woke it in between, handled or not. So
+//     a tap needs no power kept on and costs nothing while asleep;
+//   * with the rail on it woke as well, about twice as often. The video
+//     could not show which wakes were the field leaving;
+//   * a locked Android phone woke nothing. Android looks for tags only
+//     while unlocked, so that is the phone and not this line.
 //
 // One blind spot, by construction: a pulse already under way when tap_arm()
 // runs is missed, because the edge has gone by. Arm before a phone can
