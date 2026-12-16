@@ -33,6 +33,11 @@ Two rules hold for every test:
   usual order: ducky 1, 2, 3, 4, great, little, uncertain, fire orange, fire red.
 - **Blinking means the measurement could not be made.**
 
+Results are dimmer than the show. The groups are lit one at a time, in turn,
+too fast to see, so a full bar draws no more from the coin cell than one
+group does. If the card ever restarts by itself and blinks the next test's
+number, the cell sagged: note that down as a result too.
+
 ### 1 blink: the rail and the microphone (about 20 s)
 
 Holds the rail low, checks the mic is dead, raises the rail and times how
@@ -41,7 +46,7 @@ long the mic takes to settle.
 | You see | It means |
 | --- | --- |
 | A steady bar of n groups | The mic is steady within 2 × n ms of power. The pond firmware waits 20 ms today, as a guess; this is the real figure. |
-| All nine blinking | Slower than 18 ms. The 20 ms wait is too short and needs raising. |
+| All nine blinking | 18 ms or slower, which is as far as the bar can count. The 20 ms wait has no margin left, or is too short: it needs raising either way. |
 | Fire red blinking alone | The mic is alive with the rail held low: PC1 does not switch it. A V0.2 board does this. |
 | Fire orange blinking alone | The rail is high and the mic reads nothing: R1, the PC1 joint, or the mic. |
 
@@ -60,39 +65,56 @@ Reads one byte from the tag, then eight times over takes its power away for
 
 The card goes dark and into its deepest sleep, with the rail off. Bring a
 phone to the antenna. Each time the card is woken it lights one more group
-for a second and a half, then sleeps again.
+for a second and a half, then sleeps again. **Wait for the bar to go dark
+before bringing the phone back**: nothing is listening while it is lit.
+
+The [tag's datasheet](https://www.st.com/resource/en/datasheet/st25dv04kc.pdf) says it leaves the factory set to pulse this line
+when a phone's field arrives, and that without its own power it cannot
+signal the field leaving. So here, one phone should be one group.
 
 | You see | It means |
 | --- | --- |
 | One more group each time the phone arrives | Tap to wake works, and costs nothing while asleep. |
-| Dark, whatever the phone does | Run test 4. |
+| Dark, whatever the phone does | Run test 4. One known way to get here: a report on ST's forum of this line sitting low while the tag has no power, which would also mean the pull-up is feeding it the whole time. |
 | Groups lighting with no phone near | The line is picking something up. Worth knowing before anything is built on it. |
 
 ### 4 blinks: the same, with the tag's power left on
 
-Only matters if test 3 stayed dark.
+Only matters if test 3 stayed dark. The bus lines to the tag are held high
+here, as the pond firmware holds them whenever the tag has power.
+
+**Expect two groups per phone in this one.** With its own power the tag also
+pulses when the field goes away (same datasheet), so the bar steps once as
+the phone arrives and, if the first group has gone dark by then, once more
+as it leaves. The bar counts wake-ups, not phones.
 
 | You see | It means |
 | --- | --- |
 | Works here, dark in test 3 | The tag needs its own power to signal. Tap to wake would then keep the rail up, about 0.2 mA for as long as the coin is in. |
-| Dark in both | Either the tag's factory setting is not "signal when a field arrives", or the line does not reach PC2. This sketch does not read the tag's settings; that would be the next thing to add. |
+| Dark in both | The line does not reach PC2, or this tag's setting is not the factory one. This sketch does not read the tag's settings; that would be the next thing to add. |
 
 ### 5 blinks: the touch pad (one minute)
 
-The first ducky LED glows faintly for the whole minute. **Keep your fingers
-off the card for the first second**: that is when it learns what "nothing"
+The first ducky LED is lit for the whole minute. **Keep your fingers off
+the card for the first second**: that is when it learns what "nothing"
 reads. Then touch the pad.
+
+Nobody has measured this pad, so which way a finger moves the reading is
+part of the answer. If the reading rises, the bar grows from the duck's end
+(ducky 2, 3, 4, ...). If it falls, the bar grows from the fire's end (fire
+red, fire orange, uncertain, ...).
 
 | You see | It means |
 | --- | --- |
-| The bar jumps when you touch and drops when you let go | The pad can be read this way. How many groups is how strong the signal is; a threshold can be set from that. |
-| Only the faint LED, touched or not | This simple method does not see a finger on this pad. The chip's own touch controller, with Microchip's library, is the other route. |
+| The bar jumps when you touch and drops when you let go | The pad can be read this way. How many groups is how strong the signal is, and which end it grows from is the direction; a threshold can be set from both. |
+| Only the first ducky LED, touched or not | This simple method does not see a finger on this pad. The chip's own touch controller, with Microchip's library, is the other route. |
 | The bar flickers with nothing near it | The reading is noisy. Also worth knowing first. |
+| Fire orange blinking alone | Reading the pad stopped the microphone. The pad borrows the mic's converter and has to hand it back running; this says it did not, and the pad must not be read during a show until that is fixed. |
 
 ## What to send back
 
 One line per test is enough: "1: four groups. 2: all nine. 3: dark.
-4: lights. 5: jumps to six." Each of those decides something:
+4: two per phone. 5: jumps to six from the duck's end." Each of those decides something:
 
 - test 1 sets `RAIL_SETTLE_MS` in `production-pond/src/config.h`;
 - test 2 says whether the rail can be trusted to bring the tag back;

@@ -23,7 +23,9 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(HERE, "build")
@@ -386,14 +388,21 @@ class TheTimedSleep(unittest.TestCase):
         self.assertEqual(with_fault.golden(), without.golden())
 
     def test_a_later_sleep_is_not_cut_short_by_a_tick_left_over_from_before(self):
-        # The PIT free-runs between calls now, so a stale tick is waiting
-        # when the live window starts. It must not count as the first second.
-        t = simulate("v02", fortune=GREAT)
-        window = t.find(r"^sleep power-down: woke on the PIT x300, (\d+)\.\d+ ms asleep$")
-        self.assertEqual(1, len(window))
-        asleep_ms = float(re.search(r"x300, ([\d.]+) ms", window[0].text).group(1))
-        self.assertGreater(asleep_ms, 299_000)
-        self.assertLessEqual(asleep_ms, 300_000)
+        # The PIT free-runs between calls, so after a second or more awake a
+        # tick is already waiting when the next sleep starts. It must not
+        # count. No path through the pond firmware stays awake that long
+        # between two timed sleeps, so this drives the sleep driver itself:
+        # probe/sleep-twice sleeps 2 s, stays awake 1.5 s, sleeps 3 s.
+        t = simulate("v02", firmware="probe", fortune=0)
+        naps = [float(re.search(r", ([\d.]+) ms asleep$", e.text).group(1))
+                for e in t.find(r"^sleep power-down: woke on the PIT x\d+, ")]
+        self.assertEqual(2, len(naps), t.tail())
+        self.assertEqual(2000, naps[0])
+        # Three ticks. The first of them lands half a second in, because the
+        # PIT kept counting while the card was awake; the stale one would
+        # have made this 1500.
+        self.assertEqual(2500, naps[1])
+        self.assertEqual("asleep for good", t.ending)
 
     def test_the_frozen_nfc_firmware_got_the_same_fix(self):
         t = simulate("v02", fortune=GREAT, firmware="nfc")
@@ -560,6 +569,19 @@ class BringUpV03(unittest.TestCase):
                 # Setting the address to read from is a two-byte write.
                 self.assertEqual([], t.find(r"^i2c write 0x5[37] \[.. .. .."))
 
+    def test_a_result_never_lights_two_banks_at_the_same_moment(self):
+        # No LED on this board has a resistor, and nine banks switched on
+        # together is the hardest thing the coin cell is ever asked for. A
+        # result is scanned, one bank at a time, so a full bar loads the
+        # cell no more than a single bank does.
+        for name, t in (("rail", bringup(RAIL, extra=["--mic-startup-ms", "17", "--led-peak"])),
+                        ("tag", bringup(TAG, extra=["--led-peak"])),
+                        ("tap", bringup(TAP, taps=[3000 * n for n in range(1, 10)], extra=["--led-peak"])),
+                        ("touch", bringup(TOUCH, touch=[(6000, 8000)], extra=["--led-peak"]))):
+            with self.subTest(test=name):
+                self.assertEqual(["leds: at most 1 bank lit at once"],
+                                 [e.text for e in t.find(r"^leds: at most ")], t.tail(8))
+
     # ── 1: the rail and the microphone ──────────────────────────────────
 
     def rail_result(self, t):
@@ -677,13 +699,67 @@ class BringUpV03(unittest.TestCase):
         # Which is the cost this test is there to weigh against test 3.
         self.assertEqual(["leak: mic and tag still powered, about 0.2 mA"], t.leaks)
 
+    def test_tap_powered_leaves_the_bus_pulled_up_as_the_pond_firmware_does(self):
+        # A tag with power listens to SCL and SDA, and the board has no
+        # pull-ups of its own: left floating, the lines are noise to it.
+        t = bringup(TAP_POWERED)
+        for pin in ("PB0", "PB1"):
+            self.assertEqual(1, len(t.find(r"^  %s in, pull-up$" % pin)), t.tail(30))
+
+    def test_tap_with_the_tag_unpowered_leaves_the_bus_with_no_pull_ups(self):
+        t = bringup(TAP)
+        for pin in ("PB0", "PB1"):
+            self.assertEqual(1, len(t.find(r"^  %s in, input off$" % pin)), t.tail(30))
+
+    def test_tap_stays_dark_on_a_board_with_no_tag_fitted(self):
+        # The pulse comes from the tag. No tag, no pulse, whatever the phone does.
+        t = bringup(TAP, taps=[3000], extra=["--tag-absent"])
+        _, saved = self.announced(t)
+        self.assertEqual({}, t.lit(after_ms=saved.ms))
+        self.assertEqual("asleep, waiting for a phone", t.ending)
+
     # ── 5: the touch pad ────────────────────────────────────────────────
 
-    def test_touch_shows_a_finger_as_a_bar_and_nothing_as_one_faint_bank(self):
+    def test_touch_shows_a_finger_as_a_bar_and_nothing_as_one_bank(self):
         t = bringup(TOUCH, touch=[(6000, 8000)])
         self.assertEqual({0}, set(t.lit(after_ms=4500, before_ms=5900)))
         self.assertGreaterEqual(len(t.lit(after_ms=6300, before_ms=7900)), 4)
         self.assertEqual({0}, set(t.lit(after_ms=8400, before_ms=11000)))
+
+    def test_touch_grows_the_bar_from_the_duck_when_the_reading_rises(self):
+        t = bringup(TOUCH, touch=[(6000, 8000)], extra=["--touch-finger", "14"])
+        lit = set(t.lit(after_ms=6300, before_ms=7900))
+        self.assertLessEqual({0, 1, 2, 3}, lit)
+        self.assertEqual(set(), lit & {6, 7, 8})
+
+    def test_touch_grows_the_bar_from_the_fire_when_the_reading_falls(self):
+        # Nobody has measured the pad. If a finger drains it instead of
+        # adding to it, that is a result too, and the bar says which.
+        t = bringup(TOUCH, touch=[(6000, 8000)], extra=["--touch-finger", "-14"])
+        lit = set(t.lit(after_ms=6300, before_ms=7900))
+        self.assertLessEqual({0, 8, 7, 6}, lit)
+        self.assertEqual(set(), lit & {1, 2, 3})
+
+    def test_touch_spends_its_first_second_learning_what_nothing_reads(self):
+        # The guide says hands off for a second. A finger that arrives
+        # inside it must not already be drawn as a bar.
+        t = bringup(TOUCH, touch=[(3500, 70000)])
+        first = t.first(r"^pin PC3: out high")
+        self.assertLess(first.ms, 3400)
+        self.assertEqual({0}, set(t.lit(after_ms=first.ms, before_ms=first.ms + 950)))
+
+    def test_touch_blinks_fire_orange_if_a_reading_stops_the_microphone(self):
+        # The pad borrows the microphone's ADC. This is the test that would
+        # say so on a bench if the ADC did not come back.
+        t = bringup(TOUCH, extra=["--adc-stalls-after-touch"])
+        first = t.first(r"^pin PC3: out high")
+        self.assertEqual({7}, set(t.lit(after_ms=first.ms + 200)), t.tail(12))
+        self.assertEqual("asleep for good", t.ending)
+
+    def test_touch_blinks_nothing_while_the_microphone_keeps_running(self):
+        t = bringup(TOUCH)
+        first = t.first(r"^pin PC3: out high")
+        self.assertEqual({0}, set(t.lit(after_ms=first.ms)))
 
     def test_touch_charges_the_pad_before_every_reading(self):
         t = bringup(TOUCH)
@@ -737,6 +813,8 @@ class Layers(unittest.TestCase):
         return sorted(found)
 
     def includes(self, rel):
+        if os.path.basename(rel) == "secrets.h":
+            return []  # the card key: known to be there, never opened
         with open(os.path.join(self.ROOT, rel)) as f:
             return self.INCLUDE.findall(f.read())
 
@@ -777,6 +855,29 @@ class Layers(unittest.TestCase):
         for rel in sorted(self.SHARED):
             with self.subTest(file=rel):
                 self.assertEqual([], self.includes(rel))
+
+    def test_the_card_key_file_is_never_opened(self):
+        # On a real checkout secrets.h sits in src/ beside main.cpp. These
+        # tests need to know it is there; they have no business reading it.
+        opened = []
+        real_open = open
+
+        def watching(path, *args, **kwargs):
+            opened.append(os.path.basename(str(path)))
+            return real_open(path, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "card"))
+            for rel in ("secrets.h", os.path.join("card", "identity.cpp")):
+                with open(os.path.join(root, rel), "w") as f:
+                    f.write('#include "board/pins.h"\n')
+            scan = Layers("test_every_file_lives_in_a_layer")
+            scan.ROOT = root
+            with mock.patch("builtins.open", watching):
+                found = {rel: scan.includes(rel) for rel in scan.sources()}
+        self.assertEqual(["board/pins.h"], found["card/identity.cpp"])
+        self.assertEqual([], found["secrets.h"])
+        self.assertNotIn("secrets.h", opened)
 
     def test_only_the_card_layer_sees_the_card_key(self):
         for rel in self.sources():

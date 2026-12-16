@@ -80,6 +80,14 @@ struct Options {
     std::vector<int64_t> taps;  // a phone arriving: one pulse on the GPO line
     std::vector<Span> touches;  // a finger on the touch pad (V0.3 only)
     std::vector<std::pair<int, int>> eeprom;  // bytes already in EEPROM at the coin
+    // What a finger is worth on the touch pad, in ADC counts. Negative: a
+    // finger that drains the pad instead of adding to it.
+    int touch_finger = 220;
+    // A fault nobody has seen, there to prove the bring-up sketch would
+    // show it: once the pad has borrowed the ADC, the microphone's
+    // free-running conversions do not start again.
+    bool adc_stalls_after_touch = false;
+    bool led_peak = false;      // say at the end how many banks were ever lit at once
     int64_t mic_startup_us = 5000;
     int64_t limit_us = 2LL * 3600 * 1000 * 1000;
 } opt;
@@ -91,12 +99,11 @@ constexpr int64_t POLL_US = 4;             // one millis() call, or one look at 
 constexpr int64_t TAG_BOOT_US = 1000;      // ST25DV: 0.6 ms after VCC, rounded up
 constexpr int64_t TAG_WRITE_US = 5000;     // ST25DV: 5 ms per I2C write cycle
 constexpr int64_t EEPROM_WRITE_US = 4000;  // ATtiny1616 EEPROM byte
-constexpr int64_t GPO_PULSE_US = 300;
+constexpr int64_t GPO_PULSE_US = 188;       // ST25DV04KC: 301 us - IT_TIME x 37.65 us, IT_TIME = 3 from the factory
 // The touch pad, read by sharing charge with the ADC's sampling capacitor.
 // These three numbers are INVENTED: nobody has measured the pad. The model
 // checks the order the firmware does things in, not what a finger is worth.
 constexpr int TOUCH_IDLE = 300;
-constexpr int TOUCH_FINGER = 220;
 constexpr int TOUCH_NO_PAD = 120;          // V0.2: the bare pin
 constexpr int MIC_BIAS = 560;              // "somewhat above mid-rail"
 constexpr int MIC_BLOW_AMPLITUDE = 350;
@@ -121,6 +128,7 @@ int64_t led_since_us = 0;
 int64_t led_segment_start_us = 0;
 int64_t led_on_us[NUM_LED_BANKS] = {0};
 uint32_t led_changes = 0;
+int led_peak = 0;  // the most banks ever lit at the same moment
 uint32_t led_hash = 2166136261u;
 
 // Timed sleeps wake once a second; three hundred identical lines say
@@ -363,7 +371,7 @@ int touch_value(bool cap_was_empty) {
     uint32_t x = touch_samples * 2246822519u;
     x ^= x >> 13;
     int v = (opt.board == Board::V03 ? TOUCH_IDLE : TOUCH_NO_PAD) + (int)(x % 3);
-    if (opt.board == Board::V03 && in_span(opt.touches, now_us)) v += TOUCH_FINGER;
+    if (opt.board == Board::V03 && in_span(opt.touches, now_us)) v += opt.touch_finger;
     return v;
 }
 
@@ -413,6 +421,8 @@ void update_leds() {
     if (mask == led_mask) return;
     led_account();
     led_mask = mask;
+    const int lit_now = __builtin_popcount(mask);
+    if (lit_now > led_peak) led_peak = lit_now;
     led_changes++;
     const uint32_t at = (uint32_t)(now_us - led_segment_start_us);
     const uint8_t bytes[6] = {(uint8_t)at, (uint8_t)(at >> 8), (uint8_t)(at >> 16),
@@ -488,6 +498,11 @@ bool pit_irq_pending() {
     return (sim_io.rtc.PITINTCTRL.v & RTC_PI_bm) && (sim_io.rtc.PITINTFLAGS.v & RTC_PI_bm);
 }
 
+// The GPO line reaches PC2 only on V0.3, and only a fitted tag drives it.
+bool gpo_wired() {
+    return opt.board == Board::V03 && !opt.tag_absent;
+}
+
 bool tap_sense_armed() {
     const uint8_t ctrl = sim_io.portc.PIN2CTRL.v;
     const uint8_t isc = ctrl & PORT_ISC_gm;
@@ -503,7 +518,7 @@ void service() {
         pit_next_us += pit_period_us;
     }
     while (next_tap < opt.taps.size() && now_us >= opt.taps[next_tap]) {
-        if (opt.board == Board::V03 && tap_sense_armed()) {
+        if (gpo_wired() && tap_sense_armed()) {
             sim_io.portc.INTFLAGS.v |= 0x04;
             emit("board: phone arrived, GPO pulsed low");
         }
@@ -598,6 +613,7 @@ void snapshot() {
 [[noreturn]] void finish(const char *how) {
     ended = true;
     flush_folded(true);
+    if (opt.led_peak) emit("leds: at most %d bank%s lit at once", led_peak, led_peak == 1 ? "" : "s");
     emit("%s", how);
     emit("tag url: %s", tag_url().c_str());
     emit("eeprom: %02x %02x %02x %02x %02x %02x %02x %02x", eeprom[0], eeprom[1], eeprom[2],
@@ -639,7 +655,9 @@ void adc_written(Adc &a, Reg8 *r, uint8_t value) {
         return;
     }
     if (r == &regs.COMMAND) {
-        if ((value & ADC_STCONV_bm) && (regs.CTRLA.v & ADC_ENABLE_bm)) {
+        const bool stalled = opt.adc_stalls_after_touch && touch_samples > 0 &&
+                             &a == &adcs[1] && regs.MUXPOS.v == ADC_MUXPOS_AIN6_gc;
+        if ((value & ADC_STCONV_bm) && (regs.CTRLA.v & ADC_ENABLE_bm) && !stalled) {
             a.converting = true;
             a.flag = false;
             a.ready_us = now_us + ADC_SAMPLE_US;
@@ -707,7 +725,7 @@ uint8_t port_in(int p) {
         bool level;
         if (port.DIR.v >> bit & 1) level = port.OUT.v >> bit & 1;
         else level = ctrl & PORT_PULLUPEN_bm;
-        if (p == 2 && bit == 2 && opt.board == Board::V03) {
+        if (p == 2 && bit == 2 && gpo_wired()) {
             for (int64_t t : opt.taps) {
                 if (now_us >= t && now_us < t + GPO_PULSE_US) level = false;
             }
@@ -884,7 +902,7 @@ void sleep_cpu() {
     int64_t wake_us = -1;
     if (iflag) {
         if (pit_running && (sim_io.rtc.PITINTCTRL.v & RTC_PI_bm)) wake_us = pit_next_us;
-        if (opt.board == Board::V03 && tap_sense_armed() && next_tap < opt.taps.size()) {
+        if (gpo_wired() && tap_sense_armed() && next_tap < opt.taps.size()) {
             const int64_t tap = opt.taps[next_tap] > now_us ? opt.taps[next_tap] : now_us;
             if (wake_us < 0 || tap < wake_us) wake_us = tap;
         }
@@ -1076,6 +1094,7 @@ namespace {
                  "usage: sim [--board v02|v03] [--virgin] [--counter N] [--tag-digit C]\n"
                  "           [--no-erratum] [--tag-absent] [--blow FROM:TO]... [--rf-busy FROM:TO]...\n"
                  "           [--tap AT]... [--touch FROM:TO]... [--eeprom ADDRESS=VALUE]...\n"
+                 "           [--touch-finger COUNTS] [--adc-stalls-after-touch] [--led-peak]\n"
                  "           [--mic-startup-ms N] [--limit-ms N]\n"
                  "times are milliseconds since the coin went in\n",
                  bad);
@@ -1112,6 +1131,9 @@ void parse(int argc, char **argv) {
         else if (a == "--rf-busy") opt.rf_busy.push_back(parse_span(value()));
         else if (a == "--tap") opt.taps.push_back(std::atoll(value()) * 1000);
         else if (a == "--touch") opt.touches.push_back(parse_span(value()));
+        else if (a == "--touch-finger") opt.touch_finger = std::atoi(value());
+        else if (a == "--adc-stalls-after-touch") opt.adc_stalls_after_touch = true;
+        else if (a == "--led-peak") opt.led_peak = true;
         else if (a == "--eeprom") {
             const char *text = value();
             char *end = nullptr;

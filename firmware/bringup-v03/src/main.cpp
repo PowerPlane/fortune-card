@@ -9,7 +9,8 @@
 //                    with the tag's own power OFF?
 //   4  TAP, POWERED  the same with the tag's power left ON, for when 3
 //                    stays dark
-//   5  TOUCH         does a finger on the pad move the reading?
+//   5  TOUCH         does a finger on the pad move the reading, and
+//                    which way?
 //
 // One hex. Each time the coin goes in, the card blinks the number of the
 // test on the first ducky LED, then runs it. Pull the coin and put it back
@@ -29,7 +30,6 @@
 #include "drivers/leds.h"
 #include "drivers/mic.h"
 #include "drivers/ndef.h"
-#include "drivers/pwm.h"
 #include "drivers/sleepy.h"
 #include "triggers/tap.h"
 #include "triggers/touch.h"
@@ -42,18 +42,28 @@ enum : uint8_t { TEST_RAIL = 1, TEST_TAG, TEST_TAP, TEST_TAP_POWERED, TEST_TOUCH
 constexpr int STEP_ADDR = 255;
 
 constexpr uint16_t ALL_BANKS = (1u << NUM_BANKS) - 1u;
-// Dim on purpose: there are no LED resistors, and nine banks at once is
-// most of what a coin cell can give.
-constexpr uint8_t  SHOW_DUTY = 12;
 constexpr uint32_t RESULT_MS = 20000;
+// How long each bank gets in turn. Nine of them make a 0.9 ms frame.
+constexpr uint16_t SCAN_SLOT_US = 100;
 
 // ── Saying things with LEDs ─────────────────────────────────────────────
 // A steady bar is a measurement. Blinking means it could not be made.
 
+// One bank at a time, in turn, fast enough to look steady. There are no LED
+// resistors, so nine banks switched on together would be the heaviest load
+// the coin cell ever sees, and a cell that sags resets the chip into the
+// NEXT test. Scanned, a full bar draws what a single bank draws. Every bank
+// has its slot whether it is lit or not, so a bank is as bright in a bar of
+// nine as it is alone.
 void show(uint16_t mask, uint32_t ms) {
-    for (uint8_t i = 0; i < NUM_BANKS; i++) pwm_set(i, (mask >> i & 1) ? SHOW_DUTY : 0);
-    pwm_hold(ms);
-    pwm_all_off();
+    const uint32_t t0 = millis();
+    do {
+        for (uint8_t i = 0; i < NUM_BANKS; i++) {
+            if (mask >> i & 1) bank_set(i, true);
+            delayMicroseconds(SCAN_SLOT_US);
+            bank_set(i, false);
+        }
+    } while ((uint32_t)(millis() - t0) < ms);
 }
 
 void blink(uint16_t mask, uint32_t ms) {
@@ -172,16 +182,26 @@ void test_tag() {
 [[noreturn]] void test_tap(bool tag_powered) {
     power_rail_on();   // the tag gets one clean start either way
     sleep_prepare();   // lights, ADCs, bus pins, rail, timer: all off
-    if (tag_powered) power_rail_on();
+    if (tag_powered) {
+        power_rail_on();
+        // A tag with power is listening to SCL and SDA, and this board has
+        // no pull-ups of its own. Leave the bus the way the pond firmware
+        // leaves it between conversations: idle, pulled high.
+        ndef_init();
+        ndef_deinit();
+    }
 
-    uint8_t phones = 0;
+    uint8_t wakes = 0;
     for (;;) {
         tap_arm();
         sleep_until(tap_seen);
-        // Awake again: one more bank for every phone. The bar going up
-        // with no phone near is as much a result as it staying dark.
-        phones = (uint8_t)(phones % NUM_BANKS + 1);
-        show(bar(phones), 1500);
+        // Awake again: one more bank for every time the line woke the
+        // card. That is not always once per phone: a tag with its own
+        // power may signal the field leaving as well as arriving, and
+        // nothing is listening while the bar is lit. The bar going up with
+        // no phone near is as much a result as it staying dark.
+        wakes = (uint8_t)(wakes % NUM_BANKS + 1);
+        show(bar(wakes), 1500);
     }
 }
 
@@ -193,36 +213,65 @@ uint16_t touch_average(uint8_t n) {
     return (uint16_t)(sum / n);
 }
 
+// The pad borrows the microphone's ADC and has to hand it back running. A
+// free-running ADC has a sample ready every 26 us, so if none has turned up
+// since the last touch reading, it did not come back.
+bool mic_still_running() {
+    delay(1);
+    return mic_pump_sample();
+}
+
 void test_touch() {
-    // The mic runs throughout, as it would in the show, so this is also the
-    // check that a touch reading hands the ADC back.
+    // The mic runs throughout, as it would in the show.
     power_rail_on();
     mic_init();
 
-    // Hands off for the first moment: this is what "nothing" reads.
-    const uint16_t nothing = touch_average(16);
-    // One more bank for each 1/64th the reading rises above that.
+    // Hands off for the first second: this is what "nothing" reads. The
+    // first ducky LED is lit from the start and for the whole test, so a
+    // dark card is a finished test and not a pad that reads nothing.
+    constexpr uint16_t HERE = 1u << BANK_DUCKY_FRAME_1;
+    constexpr uint8_t  LEARN_ROUNDS = 20;  // of 50 ms each
+    uint32_t sum = 0;
+    for (uint8_t i = 0; i < LEARN_ROUNDS; i++) {
+        sum += touch_average(4);
+        if (!mic_still_running()) {
+            mic_deinit();
+            blink(1u << BANK_FIRE_ORANGE, RESULT_MS);
+            return;
+        }
+        show(HERE, 50);
+    }
+    const uint16_t nothing = (uint16_t)(sum / LEARN_ROUNDS);
+    // One more bank for each 1/64th the reading moves away from that.
     const uint16_t step = nothing / 64 > 2 ? nothing / 64 : 2;
 
     const uint32_t t0 = millis();
     while ((uint32_t)(millis() - t0) < 60000u) {
         const uint16_t now = touch_average(4);
-        uint16_t more = now > nothing ? (uint16_t)((now - nothing) / step) : 0;
-        if (more > NUM_BANKS - 1) more = NUM_BANKS - 1;
-        // The first ducky LED glows faintly the whole time, so a dark card
-        // is a finished test and not a pad that reads nothing.
-        pwm_set(BANK_DUCKY_FRAME_1, 3);
-        for (uint8_t i = 1; i < NUM_BANKS; i++) pwm_set(i, i <= more ? SHOW_DUTY : 0);
-        pwm_hold(50);
+        if (!mic_still_running()) {
+            mic_deinit();
+            blink(1u << BANK_FIRE_ORANGE, RESULT_MS);
+            return;
+        }
+        const bool rose = now >= nothing;
+        uint16_t moved = (uint16_t)((rose ? now - nothing : nothing - now) / step);
+        if (moved > NUM_BANKS - 1) moved = NUM_BANKS - 1;
+        // Nobody has measured this pad, so which way a finger moves the
+        // reading is part of the answer. A rise grows the bar from the
+        // duck's end; a fall grows it from the fire's end.
+        uint16_t mask = HERE;
+        for (uint8_t i = 1; i <= moved; i++) {
+            mask |= (uint16_t)(1u << (rose ? i : NUM_BANKS - i));
+        }
+        show(mask, 50);
     }
-    pwm_all_off();
+    mic_deinit();
 }
 
 }  // namespace
 
 void setup() {
     bank_init();
-    pwm_init();
     configure_unused_pins();
 
     uint8_t test = EEPROM.read(STEP_ADDR);

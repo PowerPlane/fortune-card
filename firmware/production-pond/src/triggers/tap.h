@@ -13,13 +13,20 @@
 // chip's fully asynchronous pins, so that falling edge can wake it from
 // power-down, where no clock runs.
 //
-// What is NOT known until a V0.3 card is on the bench (bring-up tests 3
-// and 4 answer both):
-//   * whether the pulse still comes with the tag's own power off, running
-//     on the phone's field alone. ST's staff say it does for the open-drain
-//     part; nobody has seen it on this board;
-//   * whether the tag's factory GPO setting is the field-change one. This
-//     code does not write the tag's configuration.
+// What the datasheet says, and nobody has yet seen on this board (bring-up
+// tests 3 and 4 are there to see it):
+//   * the tag leaves the factory set to pulse on a field change, about
+//     0.19 ms long. This code does not write the tag's configuration;
+//   * with the tag's own power off, running on the phone's field alone, it
+//     pulses when the field ARRIVES and cannot when it leaves. ST's staff
+//     say the same of the open-drain part;
+//   * with the tag's own power on it pulses when the field leaves as well.
+//     tap_seen() cannot tell the two apart: whoever gives a tap a meaning
+//     on a powered tag gets two per phone.
+//
+// One blind spot, by construction: a pulse already under way when tap_arm()
+// runs is missed, because the edge has gone by. Arm before a phone can
+// arrive, not in answer to one.
 //
 // On V0.2 the pin reaches nothing and a tap is never seen.
 

@@ -13,6 +13,12 @@ make record        # rewrite golden/*.trace from what the firmware does now
 ./build/v03/v03-f0 --board v03 --eeprom 255=3 --tap 3000   # bring-up test 3, a phone at 3 s
 ```
 
+Run any of the binaries with `--help` for the full list of situations it
+can stage. `build/probe/probe-f0` is not a
+firmware: it is a few lines (`probe/`) that call the pond firmware's sleep
+driver in an order no path through the show reaches, for the one test that
+needs it.
+
 Needs `make`, a C++17 compiler and Python 3. Nothing to install.
 
 ## What a trace looks like
@@ -46,8 +52,10 @@ driven high" is a line in `test_sim.py` that fails until the firmware obeys it.
 |---|---|---|
 | Board V0.2 | Mic and tag always powered. PC1, PC2, PC3 go nowhere. | KiCad nets |
 | Board V0.3 | Mic and tag powered only while PC1 is driven high. Tag GPO on PC2. Touch pad on PC3. | KiCad nets, `hardware/V0.3_NFC_IE8T3` |
-| Tap | `--tap` pulses PC2 low for 0.3 ms. It is seen only if the pin has a pull-up and senses a falling edge, and it can end a power-down sleep. The pulse arrives whether or not the tag has power. | The last part is an assumption; bring-up tests 3 and 4 check it |
-| Touch pad | A reading counts only if the ADC converted ground first and the pad was driven high and let go. `--touch` adds a finger. | The numbers are invented. The model checks the order of the steps, not what a finger is worth |
+| Tap | `--tap` is a phone's field arriving: PC2 pulses low for 0.19 ms. It is seen only if a tag is fitted, the pin has a pull-up and senses a falling edge, and it can end a power-down sleep. The pulse arrives whether or not the tag has power. | [ST25DV04KC datasheet](https://www.st.com/resource/en/datasheet/st25dv04kc.pdf), GPO field change and its factory setting. Not modelled: the second pulse a powered tag gives when the field leaves. Bring-up tests 3 and 4 check all of it |
+| Touch pad | A reading counts only if the ADC converted ground first and the pad was driven high and let go. `--touch` adds a finger, worth `--touch-finger` counts (negative for a finger that lowers the reading). | The numbers are invented. The model checks the order of the steps, not what a finger is worth |
+| LEDs | Folded into `leds` lines. `--led-peak` adds, at the end, the most groups ever lit at the same moment. | No current or cell voltage is modelled |
+| A fault to order | `--adc-stalls-after-touch`: after a touch reading, the microphone's conversions do not start again. | Nobody has seen this; it is there so the bring-up sketch can be shown to report it |
 | Tag | Answers I2C only when powered, booted (1 ms), not mid-write (5 ms), and no phone has it. | [ST25DV04KC datasheet](https://www.st.com/resource/en/datasheet/st25dv04kc.pdf) |
 | Mic | A bias level with a little noise; `--blow` adds a loud stretch. Reads 0 without power, ramps up after power-on. | Start-up time is a guess (5 ms) |
 | Sleep | Power-down ends on a PIT tick or an armed pin edge; with neither, the run ends "asleep for good". | [ATtiny1616 datasheet](https://ww1.microchip.com/downloads/aemDocuments/documents/MCU08/ProductDocuments/DataSheets/ATtiny1614-16-17-DataSheet-DS40002204A.pdf) |

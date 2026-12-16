@@ -3,7 +3,8 @@
 #
 #   make            build build/pond/pond-f0 .. f3 (one per forced fortune),
 #                   build/nfc/nfc-f0 from the frozen production-nfc sources, and
-#                   build/v03/v03-f0, the V0.3 bring-up sketch
+#                   build/v03/v03-f0, the V0.3 bring-up sketch, and
+#                   build/probe/probe-f0, which drives one driver directly
 #   make test       build, then run the tests (python3, standard library only)
 #   make record     rewrite golden/*.trace from what the firmware does now
 #   make clean
@@ -43,8 +44,8 @@ STAGED   := $(patsubst $(SRC)/%,%,$(filter $(SRC)/%.cpp,$(SOURCES))) \
             $(if $(EXTRA),$(patsubst $(EXTRA)/%,%,$(filter $(EXTRA)/%.cpp,$(SOURCES))))
 LIB_OBJS := $(BUILD)/lib/card_identity.o $(BUILD)/lib/ndef_record.o
 
-.PHONY: all binaries nfc v03 test record clean
-all: binaries nfc v03
+.PHONY: all binaries nfc v03 probe test record clean
+all: binaries nfc v03 probe
 binaries: $(BINARIES)
 
 # production-nfc is frozen, but it shares the timed sleep, so its copy of
@@ -59,6 +60,13 @@ v03:
 	$(MAKE) binaries NAME=v03 FORTUNES=0 EXTRA=$(FIRMWARE)/bringup-v03/src \
 		ONLY="board drivers triggers config.h fortune.h" \
 		DEFINES="-DINSERT_COIN_BRINGUP_V03 -DF_CPU=10000000L"
+
+# Not a firmware anyone flashes: a few lines that call the pond firmware's
+# drivers in an order no path through the real show reaches (see probe/).
+probe:
+	$(MAKE) binaries NAME=probe FORTUNES=0 EXTRA=probe \
+		ONLY="board drivers config.h fortune.h" \
+		DEFINES="-DF_CPU=10000000L"
 
 # One stamp for the whole copy, so a removed or renamed source cannot
 # leave a stale file behind in the build.
