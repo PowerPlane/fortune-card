@@ -191,9 +191,19 @@ void setup() {
      * the lottery; doing it here is if anything better, because the tag
      * resolves sooner rather than later in the show.
      */
+    /*
+     * And it is remembered whether the claim half of that took. A phone on
+     * the antenna as the coin goes in answers nothing, and the disarm used
+     * to be dropped on the floor with it: the show ran, the fortune was
+     * dealt, the card went to sleep, and a claim left by an earlier power
+     * cut was still on the tag, signed and unspent. `clear_and_sleep` only
+     * retires a claim it is told about. So it is told: every later
+     * conversation with the tag tries again until one takes.
+     */
+    bool claim_unretired = false;
     if (provision_ensure()) {
         ndef_patch_default();
-        claim_disarm();
+        claim_unretired = !claim_disarm();
     }
     ndef_deinit();
 
@@ -228,7 +238,7 @@ void setup() {
             // is finding it out too late.
             mic_deinit();
             anim_claim_failed();
-            clear_and_sleep(false, false);
+            clear_and_sleep(false, claim_unretired);
         }
 
         /*
@@ -298,6 +308,9 @@ void setup() {
     const bool armed = claimed && identified && claim_arm();
 
     const bool patched = identified && ndef_patch_fortune(fortune);
+    // The boot could not retire an old claim: this is the next time the tag
+    // is spoken to, so try here, before a fortune is held live beside it.
+    if (claim_unretired && claim_disarm()) claim_unretired = false;
     ndef_deinit();
 
     anim_run_reveal(fortune);
@@ -321,7 +334,7 @@ void setup() {
         sleep_timed_seconds(NDEF_EXPIRY_SECONDS);
     }
 
-    clear_and_sleep(patched, armed);
+    clear_and_sleep(patched, armed || claim_unretired);
 }
 
 void loop() {

@@ -51,6 +51,8 @@ SCENARIOS = {
     "fire-blown-out": dict(fortune=BAD, blows=[(9000, 9400)]),
     "first-boot": dict(fortune=UNCERTAIN, virgin=True),
     "coin-pulled-mid-claim": dict(fortune=UNCERTAIN, counter=5, tag_digit="2"),
+    "coin-pulled-mid-claim-phone-at-boot": dict(fortune=UNCERTAIN, counter=5, tag_digit="2",
+                                                rf_busy=[(1500, 1900)]),
     "phone-in-the-way": dict(fortune=UNCERTAIN, rf_busy=[(6400, 6452)]),
     "phone-parked": dict(fortune=UNCERTAIN, rf_busy=[(6000, FOREVER)]),
     "claim": dict(fortune=UNCERTAIN, blows=FOUR_BLOWS),
@@ -288,6 +290,36 @@ class TheFortune(unittest.TestCase):
         self.assertLess(zero.us, walk.us)
         self.assertLess(disarm.us, walk.us)
 
+    def test_a_claim_the_boot_could_not_clear_is_cleared_when_the_fortune_is_written(self):
+        # The same card, but a phone is on the antenna as the coin goes in,
+        # so the boot's clean-up gets no answer. The show goes on regardless.
+        # The claim must not still be on the tag when the card sleeps.
+        for board in BOARDS:
+            with self.subTest(board=board):
+                t = scenario(board, "coin-pulled-mid-claim-phone-at-boot")
+                walk = t.first(r"^leds .*bank1=")
+                refused = t.find(r"^i2c write 0x53 \[00 32 30\]: no answer")
+                self.assertTrue(refused and refused[-1].us < walk.us, "the boot was meant to fail")
+                # Retired the next time the card talks to the tag anyway,
+                # which is when it writes the fortune: seconds, not the five
+                # minutes the fortune then stays live for.
+                retired = t.find(r"^i2c write 0x53 \[00 32 30\]: ok$")
+                self.assertTrue(retired and retired[0].ms < 10_000, t.tail(40))
+                self.assertRegex(t.tag_url, r"\?d=0&c=34A8G844&g=0000&")
+                self.assertEqual("asleep for good", t.ending)
+
+    def test_a_claim_neither_the_boot_nor_the_fortune_could_clear_is_cleared_at_the_end(self):
+        # The phone stays put through the fortune as well, then goes. No
+        # digit took, so nothing is held live; the claim still has to go
+        # before the card sleeps.
+        for board in BOARDS:
+            with self.subTest(board=board):
+                t = simulate(board, fortune=UNCERTAIN, counter=5, tag_digit="2",
+                             rf_busy=[(1500, 7000)])
+                self.assertEqual([], t.find(self.DIGIT % 3), "the digit was meant to fail")
+                self.assertRegex(t.tag_url, r"\?d=0&c=34A8G844&g=0000&")
+                self.assertEqual("asleep for good", t.ending)
+
     def test_first_boot_writes_the_whole_record_and_reads_it_back(self):
         t = scenario("v02", "first-boot")
         self.assertGreaterEqual(len(t.find(r"^i2c read 0x53 ")), 1)
@@ -312,6 +344,19 @@ class TheClaim(unittest.TestCase):
         saved = t.last(r"^eeprom\[")
         told = t.first(r"^i2c write 0x53 \[00 35 31\]: ok$")
         self.assertLess(saved.us, told.us)
+
+    def test_an_arm_that_failed_still_retires_the_claim_the_boot_could_not(self):
+        # An old claim on the tag, a phone in the way from the coin going in
+        # until after the four blows: the boot could not clear the old claim
+        # and the new one could not be written. The old one must still go.
+        for board in BOARDS:
+            with self.subTest(board=board):
+                t = simulate(board, fortune=UNCERTAIN, counter=5, tag_digit="2",
+                             blows=FOUR_BLOWS, rf_busy=[(1500, 9000)])
+                early = [e for e in t.find(r"^i2c write 0x53 .*: ok$") if e.ms < 9000]
+                self.assertEqual([], early, "nothing was meant to get through before the phone left")
+                self.assertRegex(t.tag_url, r"\?d=0&c=34A8G844&g=0000&")
+                self.assertEqual("asleep for good", t.ending)
 
     def test_setup_mode_ends_disarmed(self):
         for name in ("claim", "claim-then-leave"):
