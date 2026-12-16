@@ -130,6 +130,75 @@ Two things differ from the sketch above, on purpose:
 The gate was `npm run screens`: 33 pictures, identical to `main` after
 every step.
 
+### Card firmware, as built in Phase 3
+
+`firmware/production-pond/src/`. A folder includes only from folders below
+it; `Layers` in `firmware/sim/test_sim.py` reads every `#include` and fails
+otherwise.
+
+| Layer | Folder | Holds |
+| --- | --- | --- |
+| Show | `show/` | walk, lottery, reveals, flame |
+| Triggers | `triggers/` | blow; tap (PC2) and touch (PC3), built and called by nothing |
+| Card | `card/` | the card's record and key, the claim URL |
+| Drivers | `drivers/` | LEDs, PWM, mic, tag, sleep, random |
+| Board | `board/` | pins, and the power rail that V0.3 adds |
+
+`main.cpp` sits on top and decides what happens when. `config.h` and
+`fortune.h` are vocabulary for every layer.
+
+Three things differ from the sketch above, on purpose:
+
+- There is a `card/` layer, beside `triggers/`. Detecting four breaths is
+  an input; what goes on the tag when a card is claimed is the card's
+  identity. They were one file. Neither may include the other, so what a
+  gesture means is decided in `main.cpp` and nowhere else.
+- "Coin" is not a trigger. The coin is power: its arrival is `setup()`.
+- Board revisions are not two sets of files. One binary runs on both, so
+  `board/` drives each pin the way V0.3 needs and that is harmless on V0.2,
+  where the pin reaches nothing.
+
+The slots, as they stand:
+
+- **Tap (PC2):** `tap_arm()`, `tap_seen()`, and `sleep_prepare()` +
+  `sleep_until()` to wake from deep sleep on one. Not written: reading or
+  setting the tag's GPO configuration.
+- **Touch (PC3):** `touch_read_raw()` only, by charge sharing through the
+  mic's ADC. No threshold, because the pad has not been measured.
+- Whether either works on a real board is what `firmware/bringup-v03`
+  is for: five tests on the card's LEDs, one hex.
+
+The gate was `firmware/sim`: the firmware's own sources compiled for a
+computer and run from coin-in to final sleep on a model of each board. The
+move into layers left all 26 recorded runs byte for byte identical. The
+sleep fix and the V0.3 rail changed them, and those diffs were read.
+
+After that, the branch was reviewed (Codex, read-only) and four things
+changed. The bring-up sketch lights its results one LED group at a time,
+keeps the tag's bus pulled high in the powered tap test, and in the touch
+test checks the microphone survives and shows which way the reading moved.
+The simulator gained a probe that drives the sleep driver directly, because
+the test for a stale timer tick had never produced one. The pond firmware
+now retires a claim that a busy boot could not (its own commit, one new
+recorded run). And two older findings were written down without being
+changed: the millis timer is TCD0, not the TCB0 `platformio.ini` asks for
+(`docs/power-drain.md`), and the frozen `production-nfc` sleep can run one
+second long.
+
+The bring-up sketch then ran on the first V0.3 card (2026-12-16) and all
+five tests passed: the mic is steady within 8 ms of power, the tag comes
+back from every power cycle, a phone wakes the card from power-down with the
+tag unpowered, and the touch pad reading rises with a finger.
+`firmware/bringup-v03/README.md` has the table.
+
+The pond firmware followed onto the same card the same day. The show ran, a
+phone tap opened the pond with the card's fortune, blowing was heard, and
+great and little luck both ended at 0.0 mA on the meter
+(`docs/power-drain.md`, Run 3).
+
+Still not run: the fixed firmware on a V0.2 card, where the 3.0 to 3.7 mA
+was first measured.
+
 ## Phases
 
 | Phase | What | Changes behaviour? |

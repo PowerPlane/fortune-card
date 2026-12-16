@@ -9,8 +9,6 @@
 
 #include <stdint.h>
 
-#include "sleepy.h"  // sleep_seconds_t, for the static_assert below
-
 // -- Boot "capture" on bank 0 ---------------------------------------------
 constexpr uint16_t BOOT_RAMP_UP_MS = 900;
 constexpr uint16_t BOOT_DIP_DOWN_MS = 120;
@@ -146,6 +144,31 @@ constexpr uint16_t BLOW_RIPPLE_STEP_MS = 80;
 // Fade-out used on fire timeout (no blow) -- a slower, sadder die.
 constexpr uint16_t FIRE_TIMEOUT_FADE_MS = 600;
 
+// ---- Power rail for the mic and the tag (V0.3) -----------------------------
+// See power.h. Both waits happen once, at coin-in, before the first LED.
+//
+// Held low first so the tag's supply starts from zero: ST's errata for the
+// ST25DV04KC (ES0617, 1.1.1) describe a lock-up when it does not. C1 is
+// 100 nF behind 470 ohm, a 47 us time constant, so 2 ms is forty of them.
+constexpr uint8_t RAIL_DISCHARGE_MS = 2;
+// Then up, and wait before the ADC or I2C touch anything. The tag boots in
+// 0.6 ms. The microphone's start-up time is not in its datasheet. Bring-up
+// test 1 measured it on the first V0.3 card (2026-12-16): steady within
+// 8 ms. One card, one cell, room temperature, so 20 ms keeps its margin,
+// and it is invisible ahead of a 900 ms ramp.
+constexpr uint8_t RAIL_SETTLE_MS = 20;
+
+// ---- Tap and touch (V0.3; see triggers/tap.h and triggers/touch.h) -------
+// Nothing in the show uses either yet. Both figures are first guesses.
+//
+// After the pull-up goes on, before a falling edge on the tag's GPO line is
+// believed. The line is a few picofarads behind about 35 kilohm: under a
+// microsecond to rise, so this is generous.
+constexpr uint8_t TAP_PULLUP_SETTLE_US = 50;
+// How long the touch pad is driven high before it is read. A pad this size
+// fills in nanoseconds through a pin driver.
+constexpr uint8_t TOUCH_CHARGE_US = 20;
+
 // -- RNG ------------------------------------------------------------------
 // Number of ADC samples folded into the initial seed at boot.
 constexpr uint8_t RNG_SEED_SAMPLES = 64;
@@ -224,12 +247,6 @@ constexpr uint8_t NDEF_CLEAR_ROUNDS = 5;
 // 300 would become 44 s, i.e. a SHORTER live window than the 120 s it
 // replaced, presenting as flaky NFC rather than as an obvious bug.
 // sleepy.cpp in this variant widens the parameter and its tick counter
-// to match.
+// to match, and main.cpp has a static_assert that fails the build if the
+// two ever disagree again.
 constexpr uint16_t NDEF_EXPIRY_SECONDS = 300;
-
-// The guard for the bug above. sleep_seconds_t comes from sleepy.h; if
-// either it or NDEF_EXPIRY_SECONDS is ever narrowed, this fails to
-// compile rather than quietly shortening the live window.
-static_assert(NDEF_EXPIRY_SECONDS <= static_cast<sleep_seconds_t>(-1),
-              "NDEF_EXPIRY_SECONDS does not fit sleep_seconds_t -- widen "
-              "sleep_seconds_t in sleepy.h before raising this value");

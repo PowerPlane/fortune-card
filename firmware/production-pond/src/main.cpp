@@ -40,18 +40,29 @@
 
 #include <Arduino.h>
 
-#include "anim.h"
-#include "claim.h"
+#include "show/anim.h"
+#include "card/claim.h"
+#include "triggers/blow.h"
 #include "config.h"
-#include "leds.h"
-#include "mic.h"
-#include "ndef.h"
-#include "provision.h"
-#include "pins.h"
-#include "pwm.h"
-#include "rng.h"
-#include "sleepy.h"
-#include "unused_pins.h"
+#include "fortune.h"
+#include "drivers/leds.h"
+#include "drivers/mic.h"
+#include "drivers/ndef.h"
+#include "card/provision.h"
+#include "board/pins.h"
+#include "board/power.h"
+#include "drivers/pwm.h"
+#include "drivers/rng.h"
+#include "drivers/sleepy.h"
+#include "board/unused_pins.h"
+
+// NDEF_EXPIRY_SECONDS once wrapped from 300 to 44 in a uint8_t (see
+// config.h). sleep_seconds_t comes from drivers/sleepy.h; if either it or
+// NDEF_EXPIRY_SECONDS is ever narrowed, this fails to compile rather than
+// quietly shortening the live window.
+static_assert(NDEF_EXPIRY_SECONDS <= static_cast<sleep_seconds_t>(-1),
+              "NDEF_EXPIRY_SECONDS does not fit sleep_seconds_t -- widen "
+              "sleep_seconds_t in sleepy.h before raising this value");
 
 /*
  * Retire whatever this boot put on the tag, then sleep for good.
@@ -118,6 +129,11 @@ void setup() {
     bank_init();
     pwm_init();
     configure_unused_pins();
+
+    // V0.3 powers the mic and the tag from a pin. Nothing below may touch
+    // either until this returns; on V0.2 it is 22 ms of waiting.
+    power_rail_on();
+
     mic_init();
 
     // Seed before the show -- ADC noise during quiet boot is plenty. A
@@ -175,20 +191,30 @@ void setup() {
      * the lottery; doing it here is if anything better, because the tag
      * resolves sooner rather than later in the show.
      */
+    /*
+     * And it is remembered whether the claim half of that took. A phone on
+     * the antenna as the coin goes in answers nothing, and the disarm used
+     * to be dropped on the floor with it: the show ran, the fortune was
+     * dealt, the card went to sleep, and a claim left by an earlier power
+     * cut was still on the tag, signed and unspent. `clear_and_sleep` only
+     * retires a claim it is told about. So it is told: every later
+     * conversation with the tag tries again until one takes.
+     */
+    bool claim_unretired = false;
     if (provision_ensure()) {
         ndef_patch_default();
-        claim_disarm();
+        claim_unretired = !claim_disarm();
     }
     ndef_deinit();
 
-    claim_watch_begin();
+    blow_watch_begin();
 
     delay(POST_BOOT_PAUSE_MS);
     anim_ducky_walk();
     delay(POST_WALK_PAUSE_MS);
 
     uint8_t fortune = anim_lottery();
-    const bool claimed = claim_watch_done();
+    const bool claimed = blow_watch_done();
 
     /*
      * ══ SETTING A CARD UP IS NOT A TURN AT THE GAME ══
@@ -212,7 +238,7 @@ void setup() {
             // is finding it out too late.
             mic_deinit();
             anim_claim_failed();
-            clear_and_sleep(false, false);
+            clear_and_sleep(false, claim_unretired);
         }
 
         /*
@@ -229,7 +255,7 @@ void setup() {
          * the coin cell, and setting a card up happens once.
          */
         anim_setup_enter();
-        const bool left = claim_setup_wait(SETUP_WINDOW_SECONDS);
+        const bool left = blow_wait_counted(SETUP_WINDOW_SECONDS);
         mic_deinit();
 
         // Leaving gets the sweep FORWARDS — the mirror of the way in.
@@ -282,6 +308,9 @@ void setup() {
     const bool armed = claimed && identified && claim_arm();
 
     const bool patched = identified && ndef_patch_fortune(fortune);
+    // The boot could not retire an old claim: this is the next time the tag
+    // is spoken to, so try here, before a fortune is held live beside it.
+    if (claim_unretired && claim_disarm()) claim_unretired = false;
     ndef_deinit();
 
     anim_run_reveal(fortune);
@@ -296,8 +325,11 @@ void setup() {
     // possibly the previous visitor's -- so skip the wait and clear it now
     // rather than spending 300 s advertising someone else's luck.
     if (patched || armed) {
-        // RTC-PIT wakes the CPU after NDEF_EXPIRY_SECONDS; the timed sleep
-        // draws single-digit uA.
+        // RTC-PIT wakes the CPU after NDEF_EXPIRY_SECONDS. The CPU itself
+        // draws single-digit uA in this sleep. The card draws more: the mic
+        // and the tag keep their power through it (the rail on V0.3, the
+        // battery on V0.2), because the tag is written once more when it
+        // ends. Estimated at about 0.2 mA; nobody has measured it.
         //
         // An armed card waits too even if the digit did not take: the claim
         // is the thing somebody is standing there waiting to tap, and five
@@ -305,7 +337,7 @@ void setup() {
         sleep_timed_seconds(NDEF_EXPIRY_SECONDS);
     }
 
-    clear_and_sleep(patched, armed);
+    clear_and_sleep(patched, armed || claim_unretired);
 }
 
 void loop() {

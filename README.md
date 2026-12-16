@@ -28,7 +28,7 @@ fortune-card/
 ├── README.md
 ├── COLLABS.md             how to start a collab repo from this one
 ├── hardware/              one KiCad project per board revision, each with production/
-├── firmware/              PlatformIO project (bringup, production,
+├── firmware/              PlatformIO project (bringup, bringup-v03, production,
 │   │                      production-nfc, production-pond envs)
 │   └── lib/card-identity/ card serial, signing and NFC record, shared with pond/
 ├── enclosure/             3D-printed sleeves and holders
