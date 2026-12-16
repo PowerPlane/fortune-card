@@ -40,19 +40,29 @@
 
 #include <Arduino.h>
 
-#include "anim.h"
-#include "claim.h"
+#include "show/anim.h"
+#include "card/claim.h"
+#include "triggers/blow.h"
 #include "config.h"
-#include "leds.h"
-#include "mic.h"
-#include "ndef.h"
-#include "provision.h"
-#include "pins.h"
-#include "power.h"
-#include "pwm.h"
-#include "rng.h"
-#include "sleepy.h"
-#include "unused_pins.h"
+#include "fortune.h"
+#include "drivers/leds.h"
+#include "drivers/mic.h"
+#include "drivers/ndef.h"
+#include "card/provision.h"
+#include "board/pins.h"
+#include "board/power.h"
+#include "drivers/pwm.h"
+#include "drivers/rng.h"
+#include "drivers/sleepy.h"
+#include "board/unused_pins.h"
+
+// NDEF_EXPIRY_SECONDS once wrapped from 300 to 44 in a uint8_t (see
+// config.h). sleep_seconds_t comes from drivers/sleepy.h; if either it or
+// NDEF_EXPIRY_SECONDS is ever narrowed, this fails to compile rather than
+// quietly shortening the live window.
+static_assert(NDEF_EXPIRY_SECONDS <= static_cast<sleep_seconds_t>(-1),
+              "NDEF_EXPIRY_SECONDS does not fit sleep_seconds_t -- widen "
+              "sleep_seconds_t in sleepy.h before raising this value");
 
 /*
  * Retire whatever this boot put on the tag, then sleep for good.
@@ -187,14 +197,14 @@ void setup() {
     }
     ndef_deinit();
 
-    claim_watch_begin();
+    blow_watch_begin();
 
     delay(POST_BOOT_PAUSE_MS);
     anim_ducky_walk();
     delay(POST_WALK_PAUSE_MS);
 
     uint8_t fortune = anim_lottery();
-    const bool claimed = claim_watch_done();
+    const bool claimed = blow_watch_done();
 
     /*
      * ══ SETTING A CARD UP IS NOT A TURN AT THE GAME ══
@@ -235,7 +245,7 @@ void setup() {
          * the coin cell, and setting a card up happens once.
          */
         anim_setup_enter();
-        const bool left = claim_setup_wait(SETUP_WINDOW_SECONDS);
+        const bool left = blow_wait_counted(SETUP_WINDOW_SECONDS);
         mic_deinit();
 
         // Leaving gets the sweep FORWARDS — the mirror of the way in.

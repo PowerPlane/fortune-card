@@ -1,16 +1,17 @@
-#include "anim.h"
+#include "show/anim.h"
 
-#include "claim.h"
+#include "triggers/blow.h"
 
 #include <Arduino.h>
 
 #include "config.h"
-#include "flame.h"
-#include "leds.h"
-#include "pins.h"
-#include "pwm.h"
-#include "rng.h"
-#include "sleepy.h"
+#include "fortune.h"
+#include "show/flame.h"
+#include "drivers/leds.h"
+#include "board/pins.h"
+#include "drivers/pwm.h"
+#include "drivers/rng.h"
+#include "drivers/sleepy.h"
 
 void anim_boot_capture() {
     pwm_init();
@@ -30,13 +31,13 @@ void anim_ducky_walk() {
     // Hard cuts between frames -- stop-motion charm. Bank N is just
     // BANK_DUCKY_FRAME_(N+1); the indices line up.
     //
-    // `claim_watch_delay` rather than `delay`: the show IS the claim
+    // `blow_watch_delay` rather than `delay`: the show IS the claim
     // window, so every frame boundary is a chance for a blow to land. It
     // returns true once four have, and then there is nothing worth
     // finishing — the card is going to card setup, not to a fortune.
     for (uint8_t frame = 0; frame < 4; frame++) {
         bank_all_mask((uint16_t)1 << frame);
-        if (claim_watch_delay(WALK_DWELL_MS[frame])) break;
+        if (blow_watch_delay(WALK_DWELL_MS[frame])) break;
     }
     bank_all_off();
 }
@@ -55,22 +56,22 @@ static uint16_t lottery_mask(uint8_t i) {
 
 uint8_t anim_lottery() {
     bank_all_off();
-    for (uint8_t c = 0; c < LOTTERY_CYCLES && !claim_watch_done(); c++) {
+    for (uint8_t c = 0; c < LOTTERY_CYCLES && !blow_watch_done(); c++) {
         uint16_t dwell = LOTTERY_DWELL_MS[c];
         for (uint8_t i = 0; i < 4; i++) {
             bank_all_mask(lottery_mask(i));
-            if (claim_watch_delay(dwell)) break;
+            if (blow_watch_delay(dwell)) break;
         }
     }
     bank_all_off();
 
     /*
      * A claimed card is not having a turn, so it does not draw one. The
-     * caller checks `claim_watch_done()` and never reads this value, but
+     * caller checks `blow_watch_done()` and never reads this value, but
      * returning early also skips the reseed — which spends ADC samples
      * nobody is going to use.
      */
-    if (claim_watch_done()) return 0;
+    if (blow_watch_done()) return 0;
 
     rng_seed_from_mic(RNG_RESEED_SAMPLES);
 #if FORCE_FORTUNE >= 0

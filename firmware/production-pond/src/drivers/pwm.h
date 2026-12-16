@@ -7,7 +7,7 @@
 #pragma once
 
 #include <stdint.h>
-#include "pins.h"
+#include "board/pins.h"
 
 constexpr uint8_t PWM_LEVELS = 100;   // duty range 0..100 inclusive
 constexpr uint8_t PWM_STEP_US = 10;   // per-phase delay; 100 * 10us = 1ms

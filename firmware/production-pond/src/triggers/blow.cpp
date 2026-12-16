@@ -1,17 +1,11 @@
-#include "claim.h"
+#include "triggers/blow.h"
 
 #include <Arduino.h>
-#include <string.h>
 
-#include "card_identity.h"
 #include "config.h"
-#include "leds.h"
-#include "mic.h"
-#include "ndef.h"
-#include "ndef_record.h"
-#include "pins.h"
-#include "provision.h"
-#include "secrets.h"
+#include "drivers/leds.h"
+#include "drivers/mic.h"
+#include "board/pins.h"
 
 // ── counting blows ───────────────────────────────────────────────────────
 //
@@ -59,7 +53,7 @@ static bool watch_blowing = false;
 static bool watch_done = false;
 static uint32_t watch_quiet_since = 0;
 
-void claim_watch_begin() {
+void blow_watch_begin() {
     mic_blow_reset();
     watch_blows = 0;
     watch_blowing = false;
@@ -67,7 +61,7 @@ void claim_watch_begin() {
     watch_quiet_since = millis();
 }
 
-bool claim_watch_done() { return watch_done; }
+bool blow_watch_done() { return watch_done; }
 
 /*
  * ══ COUNTING IS SILENT DURING THE SHOW ══
@@ -81,7 +75,7 @@ bool claim_watch_done() { return watch_done; }
  * the person blowing is the one who meant to.
  */
 
-bool claim_watch_delay(uint16_t ms) {
+bool blow_watch_delay(uint16_t ms) {
     // Already claimed: the rest of the show is being abandoned, so run
     // through its remaining frames without spending their time.
     if (watch_done) return true;
@@ -140,7 +134,7 @@ bool claim_watch_delay(uint16_t ms) {
 // fortune's live window. A few milliamps for the setup window costs a
 // fraction of a percent of a CR2032, and setting a card up happens once.
 
-bool claim_setup_wait(uint16_t seconds) {
+bool blow_wait_counted(uint16_t seconds) {
     mic_blow_reset();
     bank_all_off();
 
@@ -177,43 +171,4 @@ bool claim_setup_wait(uint16_t seconds) {
 
     bank_all_off();
     return false;
-}
-
-// ── arming ───────────────────────────────────────────────────────────────
-
-static bool write_claim(uint16_t counter) {
-    char hex[CARD_COUNTER_LEN + 1];
-    char token[CARD_TOKEN_LEN + 1];
-    card_counter_hex(counter, hex);
-    card_token(FIRMWARE_SECRET, provision_serial(), counter, token);
-
-    // The counter first. If the token write fails after it, the tag carries
-    // a counter with a signature that does not match, and the server
-    // refuses it — which is the correct outcome for a half-written arm.
-    if (!ndef_write_span(NDEF_COUNTER_OFFSET, (const uint8_t *)hex, CARD_COUNTER_LEN)) {
-        return false;
-    }
-    return ndef_write_span(NDEF_TOKEN_OFFSET, (const uint8_t *)token, CARD_TOKEN_LEN);
-}
-
-bool claim_arm() {
-    if (!provision_ok()) return false;
-
-    // Persisted BEFORE anything reaches the tag. The other order can hand
-    // out a counter that the card forgets across a power cycle and then
-    // re-issues, which the server sees as a replay and refuses — leaving a
-    // card that armed once and never works again.
-    const uint16_t counter = provision_bump_counter();
-    if (counter == 0) return false;
-
-    return write_claim(counter);
-}
-
-bool claim_disarm() {
-    if (!provision_ok()) return false;
-    // Counter 0 is what every card ships with and the one value the server
-    // never accepts, so it is the natural "not armed". The signature is
-    // rewritten to match rather than left stale — a valid signature over an
-    // unusable counter is easier to reason about than a broken one.
-    return write_claim(0);
 }

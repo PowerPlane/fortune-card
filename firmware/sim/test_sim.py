@@ -462,5 +462,79 @@ class BoardV03(unittest.TestCase):
                 self.assertEqual(essence(scenario("v02", name)), essence(scenario("v03", name)))
 
 
+class Layers(unittest.TestCase):
+    """production-pond/src is sorted into folders, and a folder may only
+    include from folders below it. Nothing here runs the firmware; it reads
+    the #include lines."""
+
+    ROOT = os.path.join(HERE, "..", "production-pond", "src")
+    # Higher may include lower. `card` and `triggers` sit side by side on
+    # the drivers and may not include each other: what a gesture means is
+    # decided in main.cpp, not inside either of them.
+    RANK = {"board": 0, "drivers": 1, "card": 2, "triggers": 2, "show": 3}
+    # Vocabulary every layer may use, and which may use none of them.
+    SHARED = {"config.h", "fortune.h"}
+    TOP = SHARED | {"main.cpp", "secrets.h", "secrets.h.example"}
+    # firmware/lib/card-identity, shared with the pond server.
+    LIBRARY = {"card_identity.h", "ndef_record.h"}
+    INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.M)
+
+    def sources(self):
+        found = []
+        for folder, _, files in os.walk(self.ROOT):
+            for name in sorted(files):
+                path = os.path.join(folder, name)
+                found.append(os.path.relpath(path, self.ROOT).replace(os.sep, "/"))
+        return sorted(found)
+
+    def includes(self, rel):
+        with open(os.path.join(self.ROOT, rel)) as f:
+            return self.INCLUDE.findall(f.read())
+
+    def test_every_file_lives_in_a_layer(self):
+        for rel in self.sources():
+            with self.subTest(file=rel):
+                if "/" not in rel:
+                    self.assertIn(rel, self.TOP, "a loose file at the top of src/")
+                else:
+                    self.assertIn(rel.split("/")[0], self.RANK)
+                    self.assertEqual(2, len(rel.split("/")), "layers are one folder deep")
+
+    def test_every_include_names_its_layer(self):
+        for rel in self.sources():
+            for inc in self.includes(rel):
+                with self.subTest(file=rel, include=inc):
+                    if inc in self.SHARED or inc in self.LIBRARY or inc == "secrets.h":
+                        continue
+                    self.assertRegex(inc, r"^(%s)/[a-z_]+\.h$" % "|".join(self.RANK))
+                    self.assertTrue(os.path.exists(os.path.join(self.ROOT, inc)), "no such file")
+
+    def test_a_layer_includes_only_from_below(self):
+        for rel in self.sources():
+            if "/" not in rel:
+                continue
+            mine = rel.split("/")[0]
+            for inc in self.includes(rel):
+                if "/" not in inc:
+                    continue
+                theirs = inc.split("/")[0]
+                with self.subTest(file=rel, include=inc):
+                    if theirs == mine:
+                        continue
+                    self.assertLess(self.RANK[theirs], self.RANK[mine],
+                                    "%s may not reach into %s" % (mine, theirs))
+
+    def test_the_shared_vocabulary_includes_no_layer(self):
+        for rel in sorted(self.SHARED):
+            with self.subTest(file=rel):
+                self.assertEqual([], self.includes(rel))
+
+    def test_only_the_card_layer_sees_the_card_key(self):
+        for rel in self.sources():
+            if "secrets.h" in self.includes(rel):
+                with self.subTest(file=rel):
+                    self.assertTrue(rel.startswith("card/"), "the key leaked out of card/")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1 if RECORD else 2)

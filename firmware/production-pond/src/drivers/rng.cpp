@@ -1,6 +1,6 @@
-#include "rng.h"
+#include "drivers/rng.h"
 
-#include "mic.h"
+#include "drivers/mic.h"
 
 // Seed must never be 0 (xorshift32 fixpoint at 0). Initialized to a
 // non-zero constant; rng_seed_from_mic() XORs entropy in.

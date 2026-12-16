@@ -1,4 +1,4 @@
-#include "provision.h"
+#include "card/provision.h"
 
 #include <Arduino.h>
 #include <EEPROM.h>
@@ -6,7 +6,7 @@
 
 #include "card_identity.h"
 #include "config.h"
-#include "ndef.h"
+#include "drivers/ndef.h"
 #include "ndef_record.h"
 
 // FIRMWARE_SECRET. Gitignored — copy secrets.h.example and fill it in.

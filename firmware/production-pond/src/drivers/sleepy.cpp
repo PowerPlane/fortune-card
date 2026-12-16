@@ -1,12 +1,12 @@
-#include "sleepy.h"
+#include "drivers/sleepy.h"
 
 #include <Arduino.h>
 #include <avr/interrupt.h>
 #include <avr/sleep.h>
 
-#include "leds.h"
-#include "pins.h"
-#include "power.h"
+#include "drivers/leds.h"
+#include "board/pins.h"
+#include "board/power.h"
 
 // 16-bit so the pond variant's 300 s live-URL window fits. The ISR writes
 // it and the main context reads it, so every main-context access is inside

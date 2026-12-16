@@ -9,8 +9,6 @@
 
 #include <stdint.h>
 
-#include "sleepy.h"  // sleep_seconds_t, for the static_assert below
-
 // -- Boot "capture" on bank 0 ---------------------------------------------
 constexpr uint16_t BOOT_RAMP_UP_MS = 900;
 constexpr uint16_t BOOT_DIP_DOWN_MS = 120;
@@ -237,12 +235,6 @@ constexpr uint8_t NDEF_CLEAR_ROUNDS = 5;
 // 300 would become 44 s, i.e. a SHORTER live window than the 120 s it
 // replaced, presenting as flaky NFC rather than as an obvious bug.
 // sleepy.cpp in this variant widens the parameter and its tick counter
-// to match.
+// to match, and main.cpp has a static_assert that fails the build if the
+// two ever disagree again.
 constexpr uint16_t NDEF_EXPIRY_SECONDS = 300;
-
-// The guard for the bug above. sleep_seconds_t comes from sleepy.h; if
-// either it or NDEF_EXPIRY_SECONDS is ever narrowed, this fails to
-// compile rather than quietly shortening the live window.
-static_assert(NDEF_EXPIRY_SECONDS <= static_cast<sleep_seconds_t>(-1),
-              "NDEF_EXPIRY_SECONDS does not fit sleep_seconds_t -- widen "
-              "sleep_seconds_t in sleepy.h before raising this value");

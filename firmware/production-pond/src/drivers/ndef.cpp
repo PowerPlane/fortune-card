@@ -1,10 +1,11 @@
-#include "ndef.h"
+#include "drivers/ndef.h"
 
 #include <Arduino.h>
 #include <Wire.h>
 
 #include "config.h"
-#include "pins.h"
+#include "fortune.h"
+#include "board/pins.h"
 
 // Internal pull-ups on PB0/PB1 are nominal ~35 kOhm at 3 V. With ~25 pF
 // of trace+pin capacitance to U2 that's ~2 us rise time, out of spec for

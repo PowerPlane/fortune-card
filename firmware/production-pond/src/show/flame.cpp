@@ -1,12 +1,12 @@
-#include "flame.h"
+#include "show/flame.h"
 
 #include <Arduino.h>
 
 #include "config.h"
-#include "mic.h"
-#include "pins.h"
-#include "pwm.h"
-#include "rng.h"
+#include "drivers/mic.h"
+#include "board/pins.h"
+#include "drivers/pwm.h"
+#include "drivers/rng.h"
 
 namespace {
 

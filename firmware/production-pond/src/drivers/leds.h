@@ -8,7 +8,7 @@
 #include <Arduino.h>
 #include <stdint.h>
 
-#include "pins.h"  // NUM_BANKS
+#include "board/pins.h"  // NUM_BANKS
 
 void bank_init();
 

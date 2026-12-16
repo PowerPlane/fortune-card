@@ -1,6 +1,6 @@
-#include "leds.h"
+#include "drivers/leds.h"
 
-#include "pins.h"
+#include "board/pins.h"
 
 // Pre-computed PORTA / PORTB bit masks for each bank.
 // Banks 0..6 live on PORTA bits 1..7; banks 7..8 on PORTB bits 2..3.

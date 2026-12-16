@@ -1,8 +1,8 @@
-#include "pwm.h"
+#include "drivers/pwm.h"
 
 #include <Arduino.h>
 
-#include "leds.h"
+#include "drivers/leds.h"
 
 static uint8_t s_duty[NUM_BANKS];
 

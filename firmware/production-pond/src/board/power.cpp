@@ -1,9 +1,9 @@
-#include "power.h"
+#include "board/power.h"
 
 #include <Arduino.h>
 
 #include "config.h"
-#include "pins.h"
+#include "board/pins.h"
 
 void power_rail_on() {
     // Low before high, and low for long enough to empty C1. The level is

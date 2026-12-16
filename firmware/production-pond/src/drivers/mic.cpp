@@ -1,11 +1,12 @@
-#include "mic.h"
+#include "drivers/mic.h"
 
 #include <Arduino.h>
 
 #include "config.h"
-#include "pins.h"
+#include "board/pins.h"
 
-// DC bias tracker seeded from the first sample. The ZTS6156 biases
+// DC bias tracker seeded from the first sample. The mic (LMA2718B381-OA7
+// on V0.2 and V0.3; older notes say ZTS6156, which was never fitted) biases
 // somewhat above mid-rail, and the EMA `>>7` update stalls if the
 // initial gap to a hardcoded center is < 128 -- see bringup
 // test_mic_envelope.cpp:18 for the same fix.

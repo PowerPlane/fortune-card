@@ -6,7 +6,7 @@
 
 #include <Arduino.h>
 
-#include "pins.h"
+#include "board/pins.h"
 
 // megaTinyCore exposes getPINnCTRLregister() returning a volatile uint8_t*
 // to the PINnCTRL register for the given Arduino pin.

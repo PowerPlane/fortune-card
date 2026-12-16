@@ -76,7 +76,7 @@ The lower 3.0 to 3.2 mA against Run 1's 3.7 mA is consistent with the same awake
 
 **Evidence.** The awake state follows exactly the fortunes that call `sleep_timed_seconds()` twice in one boot:
 
-- **Great and little luck:** call it for the 12 s hold (`firmware/production-nfc/src/anim.cpp:117`, `:144`; `firmware/production-pond/src/anim.cpp:132`, `:159`), then again for the live-URL wait (`firmware/production-nfc/src/main.cpp:76`; `firmware/production-pond/src/main.cpp:305`).
+- **Great and little luck:** call it for the 12 s hold (`firmware/production-nfc/src/anim.cpp:117`, `:144`; `firmware/production-pond/src/show/anim.cpp`, `anim_reveal_great` and `anim_reveal_little`), then again for the live-URL wait (`firmware/production-nfc/src/main.cpp:76`; `clear_and_sleep` in `firmware/production-pond/src/main.cpp`).
 - **Uncertain and bad luck:** call it only for the live-URL wait.
 
 The first call works: the hold ends after 12 s and the LEDs go off on time.
@@ -202,8 +202,8 @@ Whether the ground copper or the VCC track is the one at risk depends on which p
 ## Issue 5: docs that no longer match the board
 
 - `firmware/LEARNINGS.md:218`: "LED resistor is 10 kΩ"; also `firmware/LEARNINGS.md:13` and `firmware/bringup/src/config.h:24`.
-- `firmware/production-pond/src/pins.h:27` and `firmware/production-nfc/src/pins.h:27`: "individual current-limit resistors to VCC".
-- `firmware/production-pond/src/mic.cpp:8` and `firmware/LEARNINGS.md:105`, `:301`: describe the ZTS6156 mic.
+- `firmware/production-nfc/src/pins.h:27`: "individual current-limit resistors to VCC". The pond firmware said the same and was corrected in December 2026 (`firmware/production-pond/src/board/pins.h`); production-nfc is frozen.
+- `firmware/LEARNINGS.md:105`, `:301`: describe the ZTS6156 mic. The pond firmware's `drivers/mic.cpp` said the same and was corrected in December 2026.
 - `firmware/LEARNINGS.md:157`: the sleep example teaches the pattern from Issue 1.
 
 ## Cell life reference
