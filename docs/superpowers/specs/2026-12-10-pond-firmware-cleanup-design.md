@@ -209,6 +209,9 @@ was first measured.
 | 3 | Firmware layers, V0.3 pins and power, sleep fix | Yes on V0.3; needs bench test |
 | 4 | Scoping notes for the slots | No (docs only) |
 
+Phase 4 is `2026-12-16-phase-4-scoping-notes.md`, beside this file: what each
+slot would take, and what David has to decide before any of it is built.
+
 ## Phase 0 tasks
 
 1. `pond/tools/dev-server.ts`, `npm run dev`. A plain Node HTTP server that
