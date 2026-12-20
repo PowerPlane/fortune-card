@@ -44,7 +44,7 @@ Business card size (about 85 × 54 mm), ATtiny1616, 24 LEDs, a MEMS microphone a
 - ATtiny1616: [datasheet](https://ww1.microchip.com/downloads/en/DeviceDoc/ATtiny1614-16-17-DataSheet-DS40002204A.pdf)
 - ST25DV04K: [datasheet](https://www.st.com/resource/en/datasheet/st25dv04k.pdf)
 
-`hardware/` holds one folder per board revision (V0-1, V0-2, V0-3); open the `.kicad_pro` inside one in KiCad 10. The revision table is in [`docs/board.md`](docs/board.md#hardware-files).
+`hardware/` holds one folder per board revision (V0-1, V0-2, and the two V0.3 variants); open the `.kicad_pro` inside one in KiCad 10. The revision table is in [`docs/board.md`](docs/board.md#hardware-files).
 
 ## Build and flash
 
